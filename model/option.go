@@ -183,6 +183,11 @@ func loadOptionsFromDatabase() {
 	}
 }
 
+// LoadOptionsFromDatabase 导出版本，供 Pub/Sub 同步时调用
+func LoadOptionsFromDatabase() {
+	loadOptionsFromDatabase()
+}
+
 func SyncOptions(frequency int) {
 	for {
 		time.Sleep(time.Duration(frequency) * time.Second)

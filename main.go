@@ -115,6 +115,40 @@ func main() {
 	// 惊喜日活动定时任务
 	service.StartSurpriseDayTask()
 
+	// 初始化节点 ID
+	common.InitNodeID()
+
+	// 初始化冷却系统和健康度评分器
+	service.InitCooldownManager()
+	service.InitHealthScorer()
+
+	// 启动节点心跳（仅集群模式）
+	service.StartNodeHeartbeat()
+
+	// 启动 Pub/Sub 订阅（仅集群模式）
+	common.SubscribeSync(func(ch, rawMsg string) {
+		var msg common.SyncMessage
+		if err := common.UnmarshalJsonStr(rawMsg, &msg); err != nil {
+			common.SysError("Pub/Sub 消息解析失败: " + err.Error())
+			return
+		}
+		// 防回环：跳过自己发的消息
+		if common.IsSelfMessage(&msg) {
+			return
+		}
+		// 根据消息类型执行增量或全量刷新
+		switch msg.Action {
+		case "status_changed":
+			model.CacheUpdateChannelStatus(msg.TargetID, msg.NewStatus)
+		case "channel_updated", "channel_deleted", "channel_created":
+			model.InitChannelCache()
+		case "option_updated":
+			model.LoadOptionsFromDatabase()
+			service.LoadCooldownConfig()
+			service.LoadHealthConfig()
+		}
+	})
+
 	// Wire task polling adaptor factory (breaks service -> relay import cycle)
 	service.GetTaskAdaptorFunc = func(platform constant.TaskPlatform) service.TaskPollingAdaptor {
 		a := relay.GetTaskAdaptor(platform)

@@ -263,6 +263,17 @@ func SetApiRouter(router *gin.Engine) {
 			channelRoute.POST("/upstream_updates/apply_all", controller.ApplyAllChannelUpstreamModelUpdates)
 			channelRoute.POST("/upstream_updates/detect", controller.DetectChannelUpstreamModelUpdates)
 			channelRoute.POST("/upstream_updates/detect_all", controller.DetectAllChannelUpstreamModelUpdates)
+			// 渠道冷却与健康度管理
+			channelRoute.GET("/cooldown", controller.GetChannelCooldowns)
+			channelRoute.DELETE("/cooldown", controller.ClearAllCooldowns)
+			channelRoute.DELETE("/cooldown/:id", controller.ClearChannelCooldown)
+			channelRoute.GET("/health", controller.GetChannelHealthStats)
+		}
+		// 集群管理路由
+		clusterRoute := apiRouter.Group("/cluster")
+		clusterRoute.Use(middleware.AdminAuth())
+		{
+			clusterRoute.GET("/nodes", controller.GetClusterNodes)
 		}
 		tokenRoute := apiRouter.Group("/token")
 		tokenRoute.Use(middleware.UserAuth())
