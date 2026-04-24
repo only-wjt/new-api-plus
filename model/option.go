@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -183,6 +184,11 @@ func loadOptionsFromDatabase() {
 	}
 }
 
+// LoadOptionsFromDatabase 导出版本，供 Pub/Sub 同步时调用
+func LoadOptionsFromDatabase() {
+	loadOptionsFromDatabase()
+}
+
 func SyncOptions(frequency int) {
 	for {
 		time.Sleep(time.Duration(frequency) * time.Second)
@@ -195,10 +201,19 @@ func UpdateOption(key string, value string) error {
 	option := Option{
 		Key: key,
 	}
-	DB.FirstOrCreate(&option, Option{Key: key})
+	if err := DB.FirstOrCreate(&option, Option{Key: key}).Error; err != nil {
+		return fmt.Errorf("failed to find or create option %s: %w", key, err)
+	}
 	option.Value = value
-	DB.Save(&option)
-	return updateOptionMap(key, value)
+	if err := DB.Save(&option).Error; err != nil {
+		return fmt.Errorf("failed to save option %s: %w", key, err)
+	}
+	if err := updateOptionMap(key, value); err != nil {
+		return err
+	}
+	// 通知集群其他节点刷新内存缓存（Redis Pub/Sub）
+	common.PublishOptionSync()
+	return nil
 }
 
 func updateOptionMap(key string, value string) (err error) {

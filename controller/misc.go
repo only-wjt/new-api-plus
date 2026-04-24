@@ -317,6 +317,9 @@ func GetStatus(c *gin.Context) {
 		"privacy_policy_enabled":      legalSetting.PrivacyPolicy != "",
 		"checkin_enabled":             operation_setting.GetCheckinSetting().Enabled,
 		"maintenance":                 system_setting.GetMaintenancePublicInfo(),
+		"node_type":                   common.GetNodeType(),
+		"node_name":                   common.NodeName,
+		"cluster_mode":                common.RedisEnabled,
 	}
 
 	if cs.ApiInfoEnabled {
