@@ -63,6 +63,10 @@ const ChannelsTable = (channelsData) => {
     setCurrentMultiKeyChannel,
     openUpstreamUpdateModal,
     detectChannelUpstreamUpdates,
+    // 健康度与冷却
+    healthScores,
+    cooldowns,
+    clearCooldown,
   } = channelsData;
 
   // Get all columns
@@ -90,6 +94,9 @@ const ChannelsTable = (channelsData) => {
       setCurrentMultiKeyChannel,
       openUpstreamUpdateModal,
       detectChannelUpstreamUpdates,
+      healthScores,
+      cooldowns,
+      clearCooldown,
     });
   }, [
     t,
@@ -114,6 +121,9 @@ const ChannelsTable = (channelsData) => {
     setCurrentMultiKeyChannel,
     openUpstreamUpdateModal,
     detectChannelUpstreamUpdates,
+    healthScores,
+    cooldowns,
+    clearCooldown,
   ]);
 
   // Filter columns based on visibility settings

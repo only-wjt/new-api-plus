@@ -56,6 +56,8 @@ const ChannelsActions = ({
   activePage,
   pageSize,
   setActivePage,
+  cooldowns,
+  clearAllCooldowns,
   t,
 }) => {
   return (
@@ -322,6 +324,40 @@ const ChannelsActions = ({
           </div>
         </div>
       </div>
+
+      {/* 冷却概览提示 */}
+      {cooldowns && cooldowns.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '6px 12px',
+            background: 'var(--semi-color-primary-light-default)',
+            borderRadius: 6,
+            fontSize: 13,
+          }}
+        >
+          <span>🧊</span>
+          <Typography.Text size='small'>
+            {cooldowns.length} {t('个渠道冷却中')}
+          </Typography.Text>
+          <Button
+            size='small'
+            type='warning'
+            theme='borderless'
+            onClick={() => {
+              Modal.confirm({
+                title: t('确认解除所有冷却？'),
+                content: t('解除后所有渠道将立即参与路由选择'),
+                onOk: () => clearAllCooldowns?.(),
+              });
+            }}
+          >
+            {t('一键解除全部')}
+          </Button>
+        </div>
+      )}
     </div>
   );
 };

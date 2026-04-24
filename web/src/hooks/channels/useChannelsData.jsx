@@ -66,6 +66,10 @@ export const useChannelsData = () => {
   const [batchSetTagValue, setBatchSetTagValue] = useState('');
   const [compactMode, setCompactMode] = useTableCompactMode('channels');
 
+  // 渠道健康度与冷却状态
+  const [healthScores, setHealthScores] = useState({});
+  const [cooldowns, setCooldowns] = useState([]);
+
   // Column visibility states
   const [visibleColumns, setVisibleColumns] = useState({});
   const [showColumnSelector, setShowColumnSelector] = useState(false);
@@ -166,6 +170,7 @@ export const useChannelsData = () => {
     fetchGroups().then();
     loadChannelModels().then();
     fetchGlobalPassThroughEnabled().then();
+    fetchHealthAndCooldown();
   }, []);
 
   // Column visibility management
@@ -438,6 +443,54 @@ export const useChannelsData = () => {
   };
 
   const upstreamUpdates = useChannelUpstreamUpdates({ t, refresh });
+
+  // 获取渠道健康度与冷却状态数据
+  const fetchHealthAndCooldown = async () => {
+    try {
+      const [healthRes, cooldownRes] = await Promise.all([
+        API.get('/api/channel/health'),
+        API.get('/api/channel/cooldown'),
+      ]);
+      if (healthRes?.data?.success && healthRes.data.data) {
+        setHealthScores(healthRes.data.data);
+      }
+      if (cooldownRes?.data?.success && cooldownRes.data.data) {
+        setCooldowns(cooldownRes.data.data);
+      }
+    } catch (e) {
+      // 非关键数据，静默失败
+    }
+  };
+
+  // 清除指定渠道冷却
+  const clearCooldown = async (cooldownKey) => {
+    try {
+      const res = await API.delete(`/api/channel/cooldown/${cooldownKey}`);
+      if (res?.data?.success) {
+        showSuccess(t('已解除冷却'));
+        await fetchHealthAndCooldown();
+      } else {
+        showError(res?.data?.message || t('操作失败'));
+      }
+    } catch (e) {
+      showError(e?.message || t('操作失败'));
+    }
+  };
+
+  // 清除所有冷却
+  const clearAllCooldowns = async () => {
+    try {
+      const res = await API.delete('/api/channel/cooldown');
+      if (res?.data?.success) {
+        showSuccess(t('已清除所有冷却'));
+        await fetchHealthAndCooldown();
+      } else {
+        showError(res?.data?.message || t('操作失败'));
+      }
+    } catch (e) {
+      showError(e?.message || t('操作失败'));
+    }
+  };
 
   // Channel management
   const manageChannel = async (id, action, record, value) => {
@@ -1140,6 +1193,13 @@ export const useChannelsData = () => {
     searching,
     activePage,
     pageSize,
+
+    // 健康度与冷却
+    healthScores,
+    cooldowns,
+    clearCooldown,
+    clearAllCooldowns,
+    fetchHealthAndCooldown,
     channelCount,
     groupOptions,
     idSort,
