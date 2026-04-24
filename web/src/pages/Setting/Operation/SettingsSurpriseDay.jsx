@@ -238,11 +238,9 @@ export default function SettingsSurpriseDay(props) {
         if (event.status === 1) {
           return (
             <div style={{ display: 'flex', gap: 8 }}>
-              {record.winners?.length > 0 && (
-                <Button theme="borderless" size="small" onClick={() => handleViewWinners(record)}>
+              <Button theme="borderless" size="small" onClick={() => handleViewWinners(record)}>
                   查看中奖者
                 </Button>
-              )}
               <Popconfirm title="重置会回退已发放的奖励并删除中奖记录，确认重置？" onConfirm={() => handleReset(event.id)}>
                 <Button theme="borderless" type="warning" size="small" loading={settlingId === event.id}>重置</Button>
               </Popconfirm>

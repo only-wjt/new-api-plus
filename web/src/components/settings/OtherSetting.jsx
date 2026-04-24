@@ -27,6 +27,7 @@ import {
   Modal,
   Space,
   Card,
+  Switch,
 } from '@douyinfe/semi-ui';
 import { API, showError, showSuccess, timestamp2string } from '../../helpers';
 import { marked } from 'marked';
@@ -734,6 +735,36 @@ const OtherSetting = () => {
               <Button onClick={submitLogo} loading={loadingInput['Logo']}>
                 {t('设置 Logo')}
               </Button>
+
+              {/* 首页模式切换 */}
+              <div style={{ marginTop: 16, marginBottom: 16, padding: '16px 20px', borderRadius: 8, background: 'var(--semi-color-fill-0)', border: '1px solid var(--semi-color-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div>
+                    <Text strong style={{ fontSize: 14 }}>{t('首页模式')}</Text>
+                    <Text type='tertiary' style={{ display: 'block', fontSize: 12, marginTop: 4 }}>
+                      {homeMarketingConfig.enabled
+                        ? t('当前使用：自定义营销首页')
+                        : t('当前使用：NewAPI 默认首页')}
+                    </Text>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Text type='tertiary' size='small'>{homeMarketingConfig.enabled ? t('营销首页') : t('默认首页')}</Text>
+                    <Switch
+                      checked={homeMarketingConfig.enabled}
+                      onChange={(checked) => {
+                        const nextConfig = { ...homeMarketingConfig, enabled: checked };
+                        setMarketingConfigValue(nextConfig);
+                        // 自动保存并触发集群同步（后端 UpdateOption 已含 PublishOptionSync）
+                        const serialized = serializeMarketingConfig(normalizeMarketingConfig(nextConfig));
+                        updateOption(HOME_MARKETING_CONFIG_KEY, serialized).then(() => {
+                          showSuccess(checked ? t('已切换到自定义营销首页') : t('已切换到 NewAPI 默认首页'));
+                        });
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
               <Form.TextArea
                 label={t('首页内容')}
                 placeholder={t(
