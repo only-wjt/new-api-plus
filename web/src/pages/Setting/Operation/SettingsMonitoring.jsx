@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React, { useEffect, useState, useRef } from 'react';
-import { Button, Col, Form, Row, Spin } from '@douyinfe/semi-ui';
+import { Button, Col, Form, Row, Spin, Switch, InputNumber, Typography } from '@douyinfe/semi-ui';
 import {
   compareObjects,
   API,
@@ -47,6 +47,14 @@ export default function SettingsMonitoring(props) {
   });
   const refForm = useRef();
   const [inputsRow, setInputsRow] = useState(inputs);
+
+  // 健康度评分配置（独立管理，因为是 JSON 对象）
+  const [healthConfig, setHealthConfig] = useState({
+    enabled: false,
+    window_minutes: 30,
+    min_confidence_sample: 20,
+  });
+  const [healthConfigRow, setHealthConfigRow] = useState(null);
   const parsedAutoDisableStatusCodes = parseHttpStatusCodeRules(
     inputs.AutomaticDisableStatusCodes || '',
   );
@@ -109,6 +117,32 @@ export default function SettingsMonitoring(props) {
       });
   }
 
+  // 保存健康度配置
+  function onSubmitHealthConfig() {
+    if (
+      healthConfigRow &&
+      JSON.stringify(healthConfig) === JSON.stringify(healthConfigRow)
+    ) {
+      return showWarning(t('你似乎并没有修改什么'));
+    }
+    setLoading(true);
+    API.put('/api/option/', {
+      key: 'HealthConfig',
+      value: JSON.stringify(healthConfig),
+    })
+      .then((res) => {
+        if (res?.data?.success) {
+          showSuccess(t('保存成功'));
+          setHealthConfigRow({ ...healthConfig });
+          if (props.refresh) props.refresh();
+        } else {
+          showError(res?.data?.message || t('保存失败'));
+        }
+      })
+      .catch(() => showError(t('保存失败，请重试')))
+      .finally(() => setLoading(false));
+  }
+
   useEffect(() => {
     const currentInputs = {};
     for (let key in props.options) {
@@ -119,6 +153,22 @@ export default function SettingsMonitoring(props) {
     setInputs(currentInputs);
     setInputsRow(structuredClone(currentInputs));
     refForm.current.setValues(currentInputs);
+
+    // 解析 HealthConfig JSON
+    if (props.options?.HealthConfig) {
+      try {
+        const parsed = JSON.parse(props.options.HealthConfig);
+        const cfg = {
+          enabled: parsed.enabled ?? false,
+          window_minutes: parsed.window_minutes ?? 30,
+          min_confidence_sample: parsed.min_confidence_sample ?? 20,
+        };
+        setHealthConfig(cfg);
+        setHealthConfigRow({ ...cfg });
+      } catch (e) {
+        // 解析失败使用默认值
+      }
+    }
   }, [props.options]);
 
   return (
@@ -284,6 +334,76 @@ export default function SettingsMonitoring(props) {
             </Row>
           </Form.Section>
         </Form>
+
+        {/* 渠道健康度评分配置 */}
+        <div style={{ marginTop: 24 }}>
+          <Typography.Title heading={5} style={{ marginBottom: 16 }}>
+            {t('渠道健康度评分')}
+          </Typography.Title>
+          <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginBottom: 16 }}>
+            {t('启用后，系统会根据滑动窗口内的请求成功率计算每个渠道的健康度分数，并在渠道列表状态列中显示。低健康度渠道的路由权重将自动降低。')}
+          </Typography.Text>
+          <Row gutter={16} style={{ marginBottom: 12 }}>
+            <Col xs={24} sm={12} md={8}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                <Typography.Text strong>{t('启用健康度评分')}</Typography.Text>
+                <Switch
+                  checked={healthConfig.enabled}
+                  checkedText='｜'
+                  uncheckedText='〇'
+                  onChange={(v) => setHealthConfig({ ...healthConfig, enabled: v })}
+                />
+              </div>
+            </Col>
+          </Row>
+          {healthConfig.enabled && (
+            <Row gutter={16} style={{ marginBottom: 12 }}>
+              <Col xs={24} sm={12} md={8}>
+                <div style={{ marginBottom: 12 }}>
+                  <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                    {t('统计窗口时长')}
+                  </Typography.Text>
+                  <InputNumber
+                    value={healthConfig.window_minutes}
+                    min={1}
+                    max={1440}
+                    step={5}
+                    suffix={t('分钟')}
+                    style={{ width: 200 }}
+                    onChange={(v) => setHealthConfig({ ...healthConfig, window_minutes: v })}
+                  />
+                  <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                    {t('仅统计该时间范围内的请求结果')}
+                  </Typography.Text>
+                </div>
+              </Col>
+              <Col xs={24} sm={12} md={8}>
+                <div style={{ marginBottom: 12 }}>
+                  <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                    {t('最小置信样本数')}
+                  </Typography.Text>
+                  <InputNumber
+                    value={healthConfig.min_confidence_sample}
+                    min={1}
+                    max={1000}
+                    step={1}
+                    suffix={t('次')}
+                    style={{ width: 200 }}
+                    onChange={(v) => setHealthConfig({ ...healthConfig, min_confidence_sample: v })}
+                  />
+                  <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                    {t('样本不足此数量时不调整权重，但仍会显示健康度')}
+                  </Typography.Text>
+                </div>
+              </Col>
+            </Row>
+          )}
+          <Row>
+            <Button size='default' onClick={onSubmitHealthConfig}>
+              {t('保存健康度设置')}
+            </Button>
+          </Row>
+        </div>
       </Spin>
     </>
   );
