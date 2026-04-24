@@ -62,16 +62,15 @@ func GetHealthConfig() *HealthConfig {
 }
 
 // LoadHealthConfig 从 OptionMap 加载健康度配置
+// Fix: 先读 OptionMap（短锁），再写 healthConfig，避免与 updateOptionMap 产生 ABBA 死锁
 func LoadHealthConfig() {
-	healthConfigLock.Lock()
-	defer healthConfigLock.Unlock()
-
 	config := defaultHealthConfig()
 
+	// 先在 OptionMap 锁下读取原始配置
 	common.OptionMapRWMutex.RLock()
-	defer common.OptionMapRWMutex.RUnlock()
-
 	rawConfig, exists := common.OptionMap["HealthConfig"]
+	common.OptionMapRWMutex.RUnlock()
+
 	if exists && rawConfig != "" {
 		var loaded HealthConfig
 		if err := common.UnmarshalJsonStr(rawConfig, &loaded); err == nil {
@@ -82,9 +81,14 @@ func LoadHealthConfig() {
 			if loaded.MinConfidenceSample > 0 {
 				config.MinConfidenceSample = loaded.MinConfidenceSample
 			}
+		} else {
+			common.SysError("健康度配置解析失败: " + err.Error())
 		}
 	}
+
+	healthConfigLock.Lock()
 	healthConfig = config
+	healthConfigLock.Unlock()
 }
 
 // GlobalHealthScorer 全局健康度评分器
@@ -148,7 +152,10 @@ func (s *localHealthScorer) RecordResult(channelID int, success bool) {
 		}
 	}
 	if firstValid > 0 {
-		chData.records = chData.records[firstValid:]
+		// Fix #11: copy 到新切片，释放旧底层数组内存，防止突发流量后内存不收缩
+		newRecords := make([]healthRecord, len(chData.records)-firstValid)
+		copy(newRecords, chData.records[firstValid:])
+		chData.records = newRecords
 	}
 }
 
