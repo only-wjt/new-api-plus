@@ -132,20 +132,24 @@ func main() {
 			common.SysError("Pub/Sub 消息解析失败: " + err.Error())
 			return
 		}
-		// 防回环：跳过自己发的消息
-		if common.IsSelfMessage(&msg) {
-			return
-		}
 		// 根据消息类型执行增量或全量刷新
+		// option_updated 对本节点也必须执行（更新 HealthConfig/CooldownConfig 等子系统缓存）
+		// 渠道变更类消息跳过自己发的，避免重复刷新缓存
 		switch msg.Action {
-		case "status_changed":
-			model.CacheUpdateChannelStatus(msg.TargetID, msg.NewStatus)
-		case "channel_updated", "channel_deleted", "channel_created":
-			model.InitChannelCache()
 		case "option_updated":
 			model.LoadOptionsFromDatabase()
 			service.LoadCooldownConfig()
 			service.LoadHealthConfig()
+		case "status_changed":
+			if common.IsSelfMessage(&msg) {
+				return
+			}
+			model.CacheUpdateChannelStatus(msg.TargetID, msg.NewStatus)
+		case "channel_updated", "channel_deleted", "channel_created":
+			if common.IsSelfMessage(&msg) {
+				return
+			}
+			model.InitChannelCache()
 		}
 	})
 
