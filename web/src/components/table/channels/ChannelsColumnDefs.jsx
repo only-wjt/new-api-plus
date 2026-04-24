@@ -530,8 +530,8 @@ export const getChannelsColumns = ({
           (cd) => cd.channel_id === channelId
         );
 
-        // 查找健康度信息
-        const healthData = healthScores?.[channelId];
+        // 查找健康度信息（Go map[int] 序列化后 key 为字符串）
+        const healthData = healthScores?.[String(channelId)];
 
         // 冷却中渠道显示冷却倒计时
         if (cooldownEntry && cooldownEntry.remaining_seconds > 0) {
