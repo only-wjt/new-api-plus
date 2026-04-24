@@ -327,6 +327,9 @@ export const getChannelsColumns = ({
   setCurrentMultiKeyChannel,
   openUpstreamUpdateModal,
   detectChannelUpstreamUpdates,
+  healthScores,
+  cooldowns,
+  clearCooldown,
 }) => {
   return [
     {
@@ -493,6 +496,8 @@ export const getChannelsColumns = ({
       title: t('状态'),
       dataIndex: 'status',
       render: (text, record, index) => {
+        // 基础状态 Tag
+        let statusTag;
         if (text === 3) {
           if (record.other_info === '') {
             record.other_info = '{}';
@@ -500,20 +505,120 @@ export const getChannelsColumns = ({
           let otherInfo = JSON.parse(record.other_info);
           let reason = otherInfo['status_reason'];
           let time = otherInfo['status_time'];
+          statusTag = (
+            <Tooltip
+              content={
+                t('原因：') + reason + t('，时间：') + timestamp2string(time)
+              }
+            >
+              {renderStatus(text, record.channel_info, t)}
+            </Tooltip>
+          );
+        } else {
+          statusTag = renderStatus(text, record.channel_info, t);
+        }
+
+        // 对标签聚合行不显示健康度/冷却
+        if (record.children !== undefined) {
+          return <div>{statusTag}</div>;
+        }
+
+        const channelId = record.id;
+
+        // 查找冷却信息
+        const cooldownEntry = cooldowns?.find?.(
+          (cd) => cd.channel_id === channelId
+        );
+
+        // 查找健康度信息
+        const healthData = healthScores?.[channelId];
+
+        // 冷却中渠道显示冷却倒计时
+        if (cooldownEntry && cooldownEntry.remaining_seconds > 0) {
+          const remaining = cooldownEntry.remaining_seconds;
+          const mins = Math.floor(remaining / 60);
+          const secs = remaining % 60;
+          const timeStr = mins > 0 ? `${mins}m${secs}s` : `${secs}s`;
+          const cooldownUntil = new Date(cooldownEntry.cooldown_until * 1000).toLocaleTimeString();
           return (
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {statusTag}
               <Tooltip
                 content={
-                  t('原因：') + reason + t('，时间：') + timestamp2string(time)
+                  <div style={{ fontSize: 12 }}>
+                    <div>错误类型: {cooldownEntry.error_category || '-'}</div>
+                    <div>已冷却: {cooldownEntry.cooldown_count} 次</div>
+                    <div>解除时间: {cooldownUntil}</div>
+                    <div
+                      style={{ color: '#4096ff', cursor: 'pointer', marginTop: 4 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        Modal.confirm({
+                          title: t('确认解除冷却？'),
+                          content: t('解除后渠道将立即参与路由选择'),
+                          onOk: () => clearCooldown?.(cooldownEntry.cooldown_key),
+                        });
+                      }}
+                    >
+                      点击解除冷却
+                    </div>
+                  </div>
                 }
               >
-                {renderStatus(text, record.channel_info, t)}
+                <Tag color='blue' type='light' size='small' shape='circle'
+                  style={{ cursor: 'pointer' }}
+                >
+                  🧊 {timeStr}
+                </Tag>
               </Tooltip>
             </div>
           );
-        } else {
-          return renderStatus(text, record.channel_info, t);
         }
+
+        // 健康度显示（仅已启用且有数据时）
+        if (healthData && healthData.sample_count > 0 && text === 1) {
+          const score = Math.round(healthData.score * 100);
+          let dotColor = '#52c41a'; // 绿色
+          if (score < 70) {
+            dotColor = '#ff4d4f'; // 红色
+          } else if (score < 90) {
+            dotColor = '#faad14'; // 黄色
+          }
+          return (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {statusTag}
+              <Tooltip
+                content={
+                  <div style={{ fontSize: 12 }}>
+                    <div>成功: {healthData.success_count}</div>
+                    <div>失败: {healthData.fail_count}</div>
+                    <div>总计: {healthData.sample_count}</div>
+                  </div>
+                }
+              >
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  fontSize: 11,
+                  color: dotColor,
+                  fontWeight: 500,
+                }}>
+                  <span style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    backgroundColor: dotColor,
+                    display: 'inline-block',
+                  }} />
+                  {score}%
+                </span>
+              </Tooltip>
+            </div>
+          );
+        }
+
+        return <div>{statusTag}</div>;
       },
     },
     {
