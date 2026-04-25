@@ -193,20 +193,60 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 			}
 		} else {
 			// 全部冷却（包括只有 1 个渠道也在冷却）
-			// 如果还有更低优先级可降级，返回 nil 触发 retry 降级
+			// 如果还有更低优先级，内部递归尝试下一优先级
 			if retry < len(uniquePriorities)-1 {
-				common.SysLog(fmt.Sprintf("冷却跳过优先级: group=%s, model=%s, 优先级 %d 下渠道 %v 全部冷却, 跳过降级", group, model, targetPriority, allIDs))
-				return nil, nil
-			}
-			// 已是最低优先级，无法再降级 → 降级到冷却剩余时间最短的渠道
-			if ChannelLeastCooldown != nil {
-				leastID := ChannelLeastCooldown(allIDs)
-				common.SysLog(fmt.Sprintf("冷却降级: group=%s, model=%s, 所有渠道 %v 均在冷却(最低优先级), 降级使用 #%d", group, model, allIDs, leastID))
-				if ch, ok := channelsIDM[leastID]; ok {
-					return ch, nil
+				common.SysLog(fmt.Sprintf("冷却跳过优先级: group=%s, model=%s, 优先级 %d 下渠道 %v 全部冷却, 尝试下一优先级", group, model, targetPriority, allIDs))
+				// 重新选取下一优先级的渠道
+				retry++
+				targetPriority = int64(sortedUniquePriorities[retry])
+				targetChannels = nil
+				sumWeight = 0
+				for _, channelId := range channels {
+					if channel, ok := channelsIDM[channelId]; ok {
+						if channel.GetPriority() == targetPriority {
+							sumWeight += channel.GetWeight()
+							targetChannels = append(targetChannels, channel)
+						}
+					}
 				}
+				if len(targetChannels) == 0 {
+					return nil, errors.New(fmt.Sprintf("no channel found after cooldown skip, group: %s, model: %s", group, model))
+				}
+				// 对新优先级的渠道再做一次冷却过滤（非递归，只过滤一次）
+				var nextNotCooling []*Channel
+				var nextAllIDs []int
+				for _, ch := range targetChannels {
+					nextAllIDs = append(nextAllIDs, ch.Id)
+					if !ChannelCooldownFilter(ch.Id) {
+						nextNotCooling = append(nextNotCooling, ch)
+					}
+				}
+				if len(nextNotCooling) > 0 {
+					targetChannels = nextNotCooling
+					sumWeight = 0
+					for _, ch := range targetChannels {
+						sumWeight += ch.GetWeight()
+					}
+				} else if ChannelLeastCooldown != nil {
+					// 下一优先级也全冷却 → 从所有渠道中选冷却最短的
+					allCoolingIDs := append(allIDs, nextAllIDs...)
+					leastID := ChannelLeastCooldown(allCoolingIDs)
+					common.SysLog(fmt.Sprintf("冷却降级: group=%s, model=%s, 所有渠道均在冷却, 降级使用 #%d", group, model, leastID))
+					if ch, ok := channelsIDM[leastID]; ok {
+						return ch, nil
+					}
+				}
+			} else {
+				// 已是最低优先级，无法再降级 → 降级到冷却剩余时间最短的渠道
+				if ChannelLeastCooldown != nil {
+					leastID := ChannelLeastCooldown(allIDs)
+					common.SysLog(fmt.Sprintf("冷却降级: group=%s, model=%s, 所有渠道 %v 均在冷却(最低优先级), 降级使用 #%d", group, model, allIDs, leastID))
+					if ch, ok := channelsIDM[leastID]; ok {
+						return ch, nil
+					}
+				}
+				// fallback: 不过滤，使用原始列表
 			}
-			// fallback: 不过滤，使用原始列表
 		}
 	}
 

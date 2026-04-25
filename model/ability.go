@@ -140,11 +140,11 @@ func GetChannel(group string, model string, retry int) (*Channel, error) {
 			abilities = notCooling
 		} else {
 			// 全部冷却 → 检查是否有更低优先级可降级
-			_, nextErr := getPriority(group, model, retry+1)
+			nextPriority, nextErr := getPriority(group, model, retry+1)
 			if nextErr == nil {
-				// 有下一优先级，返回 nil 触发 retry 降级
-				common.SysLog(fmt.Sprintf("冷却跳过优先级(DB): group=%s, model=%s, 渠道 %v 全部冷却, 跳过降级", group, model, allIDs))
-				return nil, nil
+				// 有下一优先级，内部递归到下一优先级
+				common.SysLog(fmt.Sprintf("冷却跳过优先级(DB): group=%s, model=%s, 渠道 %v 全部冷却, 尝试下一优先级 %d", group, model, allIDs, nextPriority))
+				return GetChannel(group, model, retry+1)
 			}
 			// 已是最低优先级 → 降级到冷却最短的渠道
 			if ChannelLeastCooldown != nil {
