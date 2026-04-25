@@ -703,6 +703,37 @@ func HasActiveUserSubscription(userId int) (bool, error) {
 	return count > 0, nil
 }
 
+// GetActiveSubscriptionRemain 返回用户活跃订阅中最大的剩余额度。
+// 用于订阅信任旁路的额度检查，避免剩余额度不足时仍走最小预扣导致超额使用。
+// 如果订阅为无限额度(AmountTotal=0)，返回 math.MaxInt64。
+func GetActiveSubscriptionRemain(userId int) (int64, error) {
+	if userId <= 0 {
+		return 0, errors.New("invalid userId")
+	}
+	now := common.GetTimestamp()
+	var subs []UserSubscription
+	if err := DB.Where("user_id = ? AND status = ? AND end_time > ?", userId, "active", now).
+		Select("amount_total", "amount_used").
+		Find(&subs).Error; err != nil {
+		return 0, err
+	}
+	if len(subs) == 0 {
+		return 0, nil
+	}
+	var maxRemain int64
+	for _, sub := range subs {
+		if sub.AmountTotal == 0 {
+			// 无限额度
+			return 1<<62 - 1, nil
+		}
+		remain := sub.AmountTotal - sub.AmountUsed
+		if remain > maxRemain {
+			maxRemain = remain
+		}
+	}
+	return maxRemain, nil
+}
+
 // GetAllUserSubscriptions returns all subscriptions (active and expired) for a user.
 func GetAllUserSubscriptions(userId int) ([]SubscriptionSummary, error) {
 	if userId <= 0 {

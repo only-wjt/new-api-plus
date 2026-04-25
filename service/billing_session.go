@@ -234,10 +234,16 @@ func (s *BillingSession) shouldTrust(c *gin.Context) bool {
 	case BillingSourceWallet:
 		return s.relayInfo.UserQuota > trustQuota
 	case BillingSourceSubscription:
-		// 订阅信任旁路：preConsume 中会将 effectiveQuota 和 sub.amount 都设为 1（最小预扣），
-		// 确保 PreConsumeUserSubscription 能正常创建预扣记录。
-		// 结算时通过 Settle(delta) 按实际消耗修正订阅额度和 Redis 滑动窗口。
-		return true
+		// 订阅信任旁路：需要检查订阅剩余额度是否大于信任阈值
+		// 如果剩余额度不足信任阈值，则不走信任旁路，必须全额预扣以确保额度检查生效
+		if sub, ok := s.funding.(*SubscriptionFunding); ok {
+			res, err := model.GetActiveSubscriptionRemain(sub.userId)
+			if err != nil || res <= 0 {
+				return false
+			}
+			return res > int64(trustQuota)
+		}
+		return false
 	default:
 		return false
 	}
