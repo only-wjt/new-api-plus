@@ -172,22 +172,27 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 	if ChannelCooldownFilter != nil && len(targetChannels) > 1 {
 		var notCooling []*Channel
 		var allIDs []int
+		var coolingIDs []int
 		for _, ch := range targetChannels {
 			allIDs = append(allIDs, ch.Id)
 			if !ChannelCooldownFilter(ch.Id) {
 				notCooling = append(notCooling, ch)
+			} else {
+				coolingIDs = append(coolingIDs, ch.Id)
 			}
 		}
-		if len(notCooling) > 0 {
-			// 使用未冷却的渠道
+		if len(notCooling) > 0 && len(coolingIDs) > 0 {
+			// 部分渠道冷却，使用未冷却的渠道
+			common.SysLog(fmt.Sprintf("冷却过滤: group=%s, model=%s, 跳过冷却渠道 %v, 剩余 %d 个", group, model, coolingIDs, len(notCooling)))
 			targetChannels = notCooling
 			sumWeight = 0
 			for _, ch := range targetChannels {
 				sumWeight += ch.GetWeight()
 			}
-		} else if ChannelLeastCooldown != nil {
+		} else if len(notCooling) == 0 && ChannelLeastCooldown != nil {
 			// 全部冷却 → 降级到冷却剩余时间最短的渠道
 			leastID := ChannelLeastCooldown(allIDs)
+			common.SysLog(fmt.Sprintf("冷却降级: group=%s, model=%s, 所有渠道 %v 均在冷却, 降级使用 #%d", group, model, allIDs, leastID))
 			if ch, ok := channelsIDM[leastID]; ok {
 				return ch, nil
 			}
