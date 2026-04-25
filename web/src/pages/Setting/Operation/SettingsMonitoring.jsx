@@ -577,32 +577,21 @@ export default function SettingsMonitoring(props) {
                     />
                   </div>
                 </Col>
-                <Col xs={12} sm={8} md={4}>
-                  <div style={{ marginBottom: 12 }}>
-                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
-                      {t('软错误')}
-                    </Typography.Text>
-                    <InputNumber
-                      value={cooldownConfig.soft_error_cooldown_sec}
-                      min={1} max={7200} step={10} suffix='s'
-                      style={{ width: '100%' }}
-                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, soft_error_cooldown_sec: v })}
-                    />
-                  </div>
-                </Col>
-                <Col xs={12} sm={8} md={4}>
-                  <div style={{ marginBottom: 12 }}>
-                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
-                      {t('慢请求')}
-                    </Typography.Text>
-                    <InputNumber
-                      value={cooldownConfig.slow_cooldown_sec}
-                      min={1} max={7200} step={10} suffix='s'
-                      style={{ width: '100%' }}
-                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, slow_cooldown_sec: v })}
-                    />
-                  </div>
-                </Col>
+                {cooldownConfig.slow_request_threshold_sec > 0 && (
+                  <Col xs={12} sm={8} md={4}>
+                    <div style={{ marginBottom: 12 }}>
+                      <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
+                        {t('慢请求')}
+                      </Typography.Text>
+                      <InputNumber
+                        value={cooldownConfig.slow_cooldown_sec}
+                        min={1} max={7200} step={10} suffix='s'
+                        style={{ width: '100%' }}
+                        onChange={(v) => setCooldownConfig({ ...cooldownConfig, slow_cooldown_sec: v })}
+                      />
+                    </div>
+                  </Col>
+                )}
               </Row>
               <Row gutter={16} style={{ marginBottom: 12 }}>
                 <Col xs={24} sm={8} md={6}>
@@ -636,23 +625,6 @@ export default function SettingsMonitoring(props) {
                     />
                     <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
                       {t('指数退避的下限')}
-                    </Typography.Text>
-                  </div>
-                </Col>
-                <Col xs={24} sm={8} md={6}>
-                  <div style={{ marginBottom: 12 }}>
-                    <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
-                      {t('自动禁用阈值')}
-                    </Typography.Text>
-                    <InputNumber
-                      value={cooldownConfig.auto_ban_after_cooldowns}
-                      min={0} max={100} step={1}
-                      suffix={t('次')}
-                      style={{ width: 200 }}
-                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, auto_ban_after_cooldowns: v })}
-                    />
-                    <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
-                      {t('冷却达到此次数后自动禁用渠道，0=不自动禁用')}
                     </Typography.Text>
                   </div>
                 </Col>
