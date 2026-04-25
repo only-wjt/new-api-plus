@@ -122,6 +122,26 @@ func main() {
 	service.InitCooldownManager()
 	service.InitHealthScorer()
 
+	// 注入冷却过滤到渠道选择层（打破 model -> service 循环依赖）
+	model.ChannelCooldownFilter = func(channelID int) bool {
+		if service.GlobalCooldownManager == nil {
+			return false
+		}
+		key := service.BuildCooldownKeySimple(channelID)
+		return service.GlobalCooldownManager.IsCoolingDown(key)
+	}
+	model.ChannelLeastCooldown = func(channelIDs []int) int {
+		if service.GlobalCooldownManager == nil && len(channelIDs) > 0 {
+			return channelIDs[0]
+		}
+		keys := make([]string, len(channelIDs))
+		for i, id := range channelIDs {
+			keys[i] = service.BuildCooldownKeySimple(id)
+		}
+		leastKey := service.GlobalCooldownManager.GetLeastCooldown(keys)
+		return service.ExtractChannelID(leastKey)
+	}
+
 	// 启动节点心跳（仅集群模式）
 	service.StartNodeHeartbeat()
 

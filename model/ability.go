@@ -119,6 +119,29 @@ func GetChannel(group string, model string, retry int) (*Channel, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	// 冷却过滤：跳过正在冷却中的渠道
+	if ChannelCooldownFilter != nil && len(abilities) > 1 {
+		var notCooling []Ability
+		var allIDs []int
+		for _, ab := range abilities {
+			allIDs = append(allIDs, ab.ChannelId)
+			if !ChannelCooldownFilter(ab.ChannelId) {
+				notCooling = append(notCooling, ab)
+			}
+		}
+		if len(notCooling) > 0 {
+			abilities = notCooling
+		} else if ChannelLeastCooldown != nil {
+			// 全部冷却 → 降级到冷却剩余时间最短的渠道
+			leastID := ChannelLeastCooldown(allIDs)
+			channel := Channel{}
+			channel.Id = leastID
+			err = DB.First(&channel, "id = ?", channel.Id).Error
+			return &channel, err
+		}
+	}
+
 	channel := Channel{}
 	if len(abilities) > 0 {
 		// Randomly choose one

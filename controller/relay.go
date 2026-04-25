@@ -226,6 +226,33 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		if newAPIError == nil {
 			relayInfo.LastError = nil
+
+			// 慢请求检测（基于 TTFB 首字节响应时间）
+			cooldownCfg := service.GetCooldownConfig()
+			if cooldownCfg.Enabled && cooldownCfg.SlowRequestThresholdSec > 0 {
+				var ttfb time.Duration
+				if relayInfo.HasSendResponse() {
+					ttfb = relayInfo.FirstResponseTime.Sub(relayInfo.StartTime)
+				} else {
+					ttfb = time.Since(relayInfo.StartTime)
+				}
+				thresholdDuration := time.Duration(cooldownCfg.SlowRequestThresholdSec) * time.Second
+				if ttfb > thresholdDuration {
+					// 请求成功但首字节响应过慢，视为"软失败"
+					if service.GlobalCooldownManager != nil {
+						cooldownKey := service.BuildCooldownKeySimple(channel.Id)
+						service.GlobalCooldownManager.RecordFailure(cooldownKey, service.ErrCategorySlow)
+					}
+					if service.GlobalHealthScorer != nil {
+						service.GlobalHealthScorer.RecordResult(channel.Id, false)
+					}
+					logger.LogWarn(c, fmt.Sprintf(
+						"慢请求检测(TTFB): channel=%d, 首字节响应 %.1fs > 阈值 %ds",
+						channel.Id, ttfb.Seconds(), cooldownCfg.SlowRequestThresholdSec))
+					return
+				}
+			}
+
 			// 请求成功，重置冷却计数 + 记录健康度
 			if service.GlobalCooldownManager != nil {
 				cooldownKey := service.BuildCooldownKeySimple(channel.Id)

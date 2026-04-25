@@ -18,6 +18,10 @@ var group2model2channels map[string]map[string][]int // enabled channel
 var channelsIDM map[int]*Channel                     // all channels include disabled
 var channelSyncLock sync.RWMutex
 
+// 冷却过滤器函数（由 service 层注入，避免 model -> service 循环依赖）
+var ChannelCooldownFilter func(channelID int) bool // 返回 true = 该渠道正在冷却中
+var ChannelLeastCooldown func(channelIDs []int) int // 返回冷却剩余时间最短的渠道 ID
+
 func InitChannelCache() {
 	if !common.MemoryCacheEnabled {
 		return
@@ -117,6 +121,7 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 
 	if len(channels) == 1 {
 		if channel, ok := channelsIDM[channels[0]]; ok {
+			// 单渠道场景：即使冷却也得用（没有替代选择）
 			return channel, nil
 		}
 		return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channels[0])
@@ -157,6 +162,33 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 
 	if len(targetChannels) == 0 {
 		return nil, errors.New(fmt.Sprintf("no channel found, group: %s, model: %s, priority: %d", group, model, targetPriority))
+	}
+
+	// 冷却过滤：跳过正在冷却中的渠道
+	if ChannelCooldownFilter != nil && len(targetChannels) > 1 {
+		var notCooling []*Channel
+		var allIDs []int
+		for _, ch := range targetChannels {
+			allIDs = append(allIDs, ch.Id)
+			if !ChannelCooldownFilter(ch.Id) {
+				notCooling = append(notCooling, ch)
+			}
+		}
+		if len(notCooling) > 0 {
+			// 使用未冷却的渠道
+			targetChannels = notCooling
+			sumWeight = 0
+			for _, ch := range targetChannels {
+				sumWeight += ch.GetWeight()
+			}
+		} else if ChannelLeastCooldown != nil {
+			// 全部冷却 → 降级到冷却剩余时间最短的渠道
+			leastID := ChannelLeastCooldown(allIDs)
+			if ch, ok := channelsIDM[leastID]; ok {
+				return ch, nil
+			}
+			// fallback: 不过滤，使用原始列表
+		}
 	}
 
 	// smoothing factor and adjustment
