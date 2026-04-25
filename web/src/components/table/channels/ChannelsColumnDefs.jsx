@@ -591,6 +591,9 @@ export const getChannelsColumns = ({
                 content={
                   <div style={{ fontSize: 12 }}>
                     <div>成功: {healthData.success_count}</div>
+                    {healthData.slow_count > 0 && (
+                      <div style={{ color: '#faad14' }}>慢请求: {healthData.slow_count}</div>
+                    )}
                     <div>失败: {healthData.fail_count}</div>
                     <div>总计: {healthData.sample_count}</div>
                   </div>

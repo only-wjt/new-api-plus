@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/model"
 )
 
 // CooldownManager 冷却管理器接口
@@ -31,6 +33,8 @@ type CooldownManager interface {
 	GetLeastCooldown(cooldownKeys []string) string
 	// Cleanup 定期清理已删除渠道的冷却数据
 	Cleanup(activeChannelIDs []int)
+	// SetDirectCooldown 直接设置冷却（不经过失败计数器），用于慢请求等非错误场景
+	SetDirectCooldown(cooldownKey string, duration time.Duration)
 }
 
 // CooldownEntry 冷却条目
@@ -179,9 +183,40 @@ func (m *localCooldownManager) RecordFailure(cooldownKey string, errCategory str
 		entry.FailCount = 0 // 重置失败计数，冷却结束后重新开始
 		common.SysLog(fmt.Sprintf("渠道冷却触发: key=%s, 类型=%s, 冷却 %v, 第 %d 次冷却",
 			cooldownKey, errCategory, duration, entry.CooldownCount))
+
+		// 冷却次数达到阈值，自动禁用渠道（使用 status=3 自动禁用，后续可自动启用）
+		if config.AutoBanAfterCooldowns > 0 && entry.CooldownCount >= config.AutoBanAfterCooldowns {
+			channelID := ExtractChannelID(cooldownKey)
+			go autoDisableChannel(channelID, entry.CooldownCount, errCategory)
+		}
+
 		return true
 	}
 	return false
+}
+
+// SetDirectCooldown 直接设置冷却（不经过失败计数器），用于慢请求等非错误场景
+func (m *localCooldownManager) SetDirectCooldown(cooldownKey string, duration time.Duration) {
+	config := GetCooldownConfig()
+	if !config.Enabled {
+		return
+	}
+
+	lock := m.getLock(cooldownKey)
+	lock.Lock()
+	defer lock.Unlock()
+
+	entry := m.getOrCreate(cooldownKey)
+	now := time.Now().Unix()
+
+	// 如果已经在冷却中（比如之前真正的错误触发的），不覆盖
+	if entry.CooldownUntil > now {
+		return
+	}
+
+	entry.CooldownUntil = now + int64(duration.Seconds())
+	entry.ErrorCategory = ErrCategorySlow
+	common.SysLog(fmt.Sprintf("慢请求直接冷却: key=%s, 冷却 %v", cooldownKey, duration))
 }
 
 func (m *localCooldownManager) RecordSuccess(cooldownKey string) {
@@ -365,6 +400,12 @@ func (m *redisCooldownManager) RecordFailure(cooldownKey string, errCategory str
 		triggered = true
 		common.SysLog(fmt.Sprintf("渠道冷却触发(Redis): key=%s, 类型=%s, 冷却 %v, 第 %d 次冷却",
 			cooldownKey, errCategory, duration, entry.CooldownCount))
+
+		// 冷却次数达到阈值，自动禁用渠道
+		if config.AutoBanAfterCooldowns > 0 && entry.CooldownCount >= config.AutoBanAfterCooldowns {
+			channelID := ExtractChannelID(cooldownKey)
+			go autoDisableChannel(channelID, entry.CooldownCount, errCategory)
+		}
 	}
 
 	// 保存到 Redis
@@ -564,4 +605,82 @@ func (m *redisCooldownManager) saveToRedis(ctx context.Context, cooldownKey stri
 	if err := common.RDB.Set(ctx, m.redisKey(cooldownKey), string(data), ttl).Err(); err != nil {
 		common.SysError(fmt.Sprintf("冷却数据写入 Redis 失败: key=%s, err=%v", cooldownKey, err))
 	}
+}
+
+// SetDirectCooldown 直接设置冷却（不经过失败计数器），用于慢请求等非错误场景（Redis 模式）
+func (m *redisCooldownManager) SetDirectCooldown(cooldownKey string, duration time.Duration) {
+	config := GetCooldownConfig()
+	if !config.Enabled {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	entry := m.loadFromRedis(ctx, cooldownKey)
+	if entry == nil {
+		entry = &CooldownEntry{
+			CooldownKey: cooldownKey,
+			ChannelID:   ExtractChannelID(cooldownKey),
+		}
+	}
+
+	now := time.Now().Unix()
+	// 如果已经在冷却中，不覆盖
+	if entry.CooldownUntil > now {
+		return
+	}
+
+	entry.CooldownUntil = now + int64(duration.Seconds())
+	entry.ErrorCategory = ErrCategorySlow
+
+	m.saveToRedis(ctx, cooldownKey, entry)
+	m.localCache.Delete(cooldownKey)
+	m.localCacheTime.Delete(cooldownKey)
+	common.SysLog(fmt.Sprintf("慢请求直接冷却(Redis): key=%s, 冷却 %v", cooldownKey, duration))
+}
+
+// autoDisableChannel 冷却次数达到阈值后自动禁用渠道
+// 使用 ChannelStatusAutoDisabled(3)，后续测试成功可自动启用
+// 注意：不使用 UpdateChannelStatus（MultiKey 传空 usingKey 会有边界问题），
+// 直接操作 DB + 缓存更新整个渠道状态
+func autoDisableChannel(channelID int, cooldownCount int, errCategory string) {
+	reason := fmt.Sprintf("冷却次数达到阈值: %d 次, 最后错误类型: %s", cooldownCount, errCategory)
+
+	// 直接 DB 更新渠道状态为自动禁用
+	channel, err := model.GetChannelById(channelID, true)
+	if err != nil || channel == nil {
+		return
+	}
+	if channel.Status == common.ChannelStatusAutoDisabled || channel.Status == common.ChannelStatusManuallyDisabled {
+		return // 已经禁用，不重复操作
+	}
+
+	// 记录禁用原因
+	info := channel.GetOtherInfo()
+	info["status_reason"] = reason
+	info["status_time"] = common.GetTimestamp()
+	channel.SetOtherInfo(info)
+	channel.Status = common.ChannelStatusAutoDisabled
+	if err := channel.SaveWithoutKey(); err != nil {
+		common.SysError(fmt.Sprintf("冷却自动禁用渠道失败: channel=#%d, err=%v", channelID, err))
+		return
+	}
+
+	// 更新缓存
+	if common.MemoryCacheEnabled {
+		model.CacheUpdateChannelStatus(channelID, common.ChannelStatusAutoDisabled)
+	}
+	// 更新 ability 表
+	_ = model.UpdateAbilityStatus(channelID, false)
+
+	// 通知管理员
+	subject := fmt.Sprintf("通道 #%d 因连续冷却被自动禁用", channelID)
+	NotifyRootUser(fmt.Sprintf("%s_%d_%d", dto.NotifyTypeChannelUpdate, channelID, common.ChannelStatusAutoDisabled), subject, reason)
+
+	// 清除冷却状态，避免自动启用后立刻再次触发
+	if GlobalCooldownManager != nil {
+		GlobalCooldownManager.ClearCooldown(BuildCooldownKeySimple(channelID))
+	}
+	common.SysLog(fmt.Sprintf("渠道自动禁用: channel=#%d, %s", channelID, reason))
 }

@@ -238,13 +238,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 				}
 				thresholdDuration := time.Duration(cooldownCfg.SlowRequestThresholdSec) * time.Second
 				if ttfb > thresholdDuration {
-					// 请求成功但首字节响应过慢，视为"软失败"
+					// 请求成功但首字节响应过慢 → 短暂冷却，不计入失败/健康度
 					if service.GlobalCooldownManager != nil {
 						cooldownKey := service.BuildCooldownKeySimple(channel.Id)
-						service.GlobalCooldownManager.RecordFailure(cooldownKey, service.ErrCategorySlow)
+						slowDuration := time.Duration(cooldownCfg.SlowCooldownSec) * time.Second
+						service.GlobalCooldownManager.SetDirectCooldown(cooldownKey, slowDuration)
 					}
+					// 慢请求计为成功但独立统计
 					if service.GlobalHealthScorer != nil {
-						service.GlobalHealthScorer.RecordResult(channel.Id, false)
+						service.GlobalHealthScorer.RecordSlowRequest(channel.Id)
 					}
 					logger.LogWarn(c, fmt.Sprintf(
 						"慢请求检测(TTFB): channel=%d, 首字节响应 %.1fs > 阈值 %ds",

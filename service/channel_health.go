@@ -13,6 +13,8 @@ import (
 type HealthScorer interface {
 	// RecordResult 记录请求结果
 	RecordResult(channelID int, success bool)
+	// RecordSlowRequest 记录慢请求（计为成功，但独立统计慢请求次数）
+	RecordSlowRequest(channelID int)
 	// GetScore 获取渠道健康度分数 (0.0 ~ 1.0)
 	GetScore(channelID int) (score float64, sampleCount int)
 	// GetAllScores 获取所有渠道健康度分数
@@ -25,11 +27,12 @@ type HealthScorer interface {
 
 // HealthScore 健康度分数
 type HealthScore struct {
-	ChannelID   int     `json:"channel_id"`
-	Score       float64 `json:"score"`       // 0.0 ~ 1.0
-	SampleCount int     `json:"sample_count"`
-	SuccessCount int    `json:"success_count"`
-	FailCount   int     `json:"fail_count"`
+	ChannelID    int     `json:"channel_id"`
+	Score        float64 `json:"score"`        // 0.0 ~ 1.0
+	SampleCount  int     `json:"sample_count"`
+	SuccessCount int     `json:"success_count"`
+	FailCount    int     `json:"fail_count"`
+	SlowCount    int     `json:"slow_count"` // 慢请求次数（独立统计，不影响 score）
 }
 
 // HealthConfig 健康度配置
@@ -106,6 +109,7 @@ func InitHealthScorer() {
 type healthRecord struct {
 	timestamp time.Time
 	success   bool
+	slow      bool // 是否为慢请求
 }
 
 type channelHealthData struct {
@@ -140,6 +144,7 @@ func (s *localHealthScorer) RecordResult(channelID int, success bool) {
 	chData.records = append(chData.records, healthRecord{
 		timestamp: time.Now(),
 		success:   success,
+		slow:      false,
 	})
 
 	// 清理窗口外的记录
@@ -153,6 +158,42 @@ func (s *localHealthScorer) RecordResult(channelID int, success bool) {
 	}
 	if firstValid > 0 {
 		// Fix #11: copy 到新切片，释放旧底层数组内存，防止突发流量后内存不收缩
+		newRecords := make([]healthRecord, len(chData.records)-firstValid)
+		copy(newRecords, chData.records[firstValid:])
+		chData.records = newRecords
+	}
+}
+
+// RecordSlowRequest 记录慢请求（计为成功，但独立统计慢请求次数）
+func (s *localHealthScorer) RecordSlowRequest(channelID int) {
+	config := GetHealthConfig()
+	if !config.Enabled {
+		return
+	}
+
+	dataI, _ := s.data.LoadOrStore(channelID, &channelHealthData{})
+	chData := dataI.(*channelHealthData)
+
+	chData.mu.Lock()
+	defer chData.mu.Unlock()
+
+	// 慢请求计为成功（success=true），但标记 slow=true
+	chData.records = append(chData.records, healthRecord{
+		timestamp: time.Now(),
+		success:   true,
+		slow:      true,
+	})
+
+	// 清理窗口外的记录
+	windowStart := time.Now().Add(-time.Duration(config.WindowMinutes) * time.Minute)
+	firstValid := len(chData.records)
+	for i, r := range chData.records {
+		if r.timestamp.After(windowStart) {
+			firstValid = i
+			break
+		}
+	}
+	if firstValid > 0 {
 		newRecords := make([]healthRecord, len(chData.records)-firstValid)
 		copy(newRecords, chData.records[firstValid:])
 		chData.records = newRecords
@@ -198,10 +239,14 @@ func (s *localHealthScorer) GetAllScores() map[int]*HealthScore {
 		chData.mu.Lock()
 		successCount := 0
 		failCount := 0
+		slowCount := 0
 		for _, r := range chData.records {
 			if r.timestamp.After(windowStart) {
 				if r.success {
 					successCount++
+					if r.slow {
+						slowCount++
+					}
 				} else {
 					failCount++
 				}
@@ -220,6 +265,7 @@ func (s *localHealthScorer) GetAllScores() map[int]*HealthScore {
 			SampleCount:  total,
 			SuccessCount: successCount,
 			FailCount:    failCount,
+			SlowCount:    slowCount,
 		}
 		return true
 	})

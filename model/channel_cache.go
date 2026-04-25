@@ -168,8 +168,8 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 		return nil, errors.New(fmt.Sprintf("no channel found, group: %s, model: %s, priority: %d", group, model, targetPriority))
 	}
 
-	// 冷却过滤：跳过正在冷却中的渠道
-	if ChannelCooldownFilter != nil {
+	// 冷却过滤：仅当有多个候选渠道时才过滤（单渠道冷却了也没替代品）
+	if ChannelCooldownFilter != nil && len(targetChannels) > 1 {
 		// 收集所有冷却中的渠道 ID（跨优先级累积，用于最终降级）
 		var allCoolingIDs []int
 

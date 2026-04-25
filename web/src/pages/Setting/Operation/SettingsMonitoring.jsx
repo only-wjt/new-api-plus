@@ -514,7 +514,7 @@ export default function SettingsMonitoring(props) {
                   onChange={(v) => setCooldownConfig({ ...cooldownConfig, slow_request_threshold_sec: v })}
                 />
                 <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
-                  {t('TTFB 超过此时间视为失败，0=禁用')}
+                  {t('TTFB 超过此时间视为慢请求（不计入失败，仅短暂冷却），0=禁用')}
                 </Typography.Text>
               </div>
             </Col>
@@ -625,6 +625,23 @@ export default function SettingsMonitoring(props) {
                     />
                     <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
                       {t('指数退避的下限')}
+                    </Typography.Text>
+                  </div>
+                </Col>
+                <Col xs={24} sm={8} md={6}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                      {t('冷却自动禁用阈值')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.auto_ban_after_cooldowns}
+                      min={0} max={100} step={1}
+                      suffix={t('次')}
+                      style={{ width: 200 }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, auto_ban_after_cooldowns: v })}
+                    />
+                    <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                      {t('连续冷却达到此次数后自动禁用渠道，0=不自动禁用')}
                     </Typography.Text>
                   </div>
                 </Col>
