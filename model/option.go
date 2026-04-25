@@ -517,6 +517,13 @@ func updateOptionMap(key string, value string) (err error) {
 		// WaffoPayMethods is read directly from OptionMap via setting.GetWaffoPayMethods().
 		// The value is already stored in OptionMap at the top of this function (line: common.OptionMap[key] = value).
 		// No additional in-memory variable to update.
+	case "CooldownConfig", "HealthConfig":
+		// 子系统配置变更，异步回调 service 层重新加载
+		// 注意：必须用 go 异步调用，因为当前持有 OptionMapRWMutex 写锁，
+		// 而 LoadCooldownConfig/LoadHealthConfig 内部需要获取读锁，同步调用会死锁
+		if OptionUpdateCallback != nil {
+			go OptionUpdateCallback(key)
+		}
 	}
 	return err
 }

@@ -55,6 +55,24 @@ export default function SettingsMonitoring(props) {
     min_confidence_sample: 20,
   });
   const [healthConfigRow, setHealthConfigRow] = useState(null);
+
+  // 冷却系统配置
+  const defaultCooldownConfig = {
+    enabled: true,
+    fail_threshold: 3,
+    slow_request_threshold_sec: 0,
+    auth_cooldown_sec: 120,
+    server_cooldown_sec: 60,
+    timeout_cooldown_sec: 30,
+    rate_limit_cooldown_sec: 60,
+    soft_error_cooldown_sec: 60,
+    slow_cooldown_sec: 30,
+    max_cooldown_sec: 1800,
+    min_cooldown_sec: 10,
+    auto_ban_after_cooldowns: 0,
+  };
+  const [cooldownConfig, setCooldownConfig] = useState(defaultCooldownConfig);
+  const [cooldownConfigRow, setCooldownConfigRow] = useState(null);
   const parsedAutoDisableStatusCodes = parseHttpStatusCodeRules(
     inputs.AutomaticDisableStatusCodes || '',
   );
@@ -143,6 +161,32 @@ export default function SettingsMonitoring(props) {
       .finally(() => setLoading(false));
   }
 
+  // 保存冷却配置
+  function onSubmitCooldownConfig() {
+    if (
+      cooldownConfigRow &&
+      JSON.stringify(cooldownConfig) === JSON.stringify(cooldownConfigRow)
+    ) {
+      return showWarning(t('你似乎并没有修改什么'));
+    }
+    setLoading(true);
+    API.put('/api/option/', {
+      key: 'CooldownConfig',
+      value: JSON.stringify(cooldownConfig),
+    })
+      .then((res) => {
+        if (res?.data?.success) {
+          showSuccess(t('保存成功'));
+          setCooldownConfigRow({ ...cooldownConfig });
+          if (props.refresh) props.refresh();
+        } else {
+          showError(res?.data?.message || t('保存失败'));
+        }
+      })
+      .catch(() => showError(t('保存失败，请重试')))
+      .finally(() => setLoading(false));
+  }
+
   useEffect(() => {
     const currentInputs = {};
     for (let key in props.options) {
@@ -165,6 +209,18 @@ export default function SettingsMonitoring(props) {
         };
         setHealthConfig(cfg);
         setHealthConfigRow({ ...cfg });
+      } catch (e) {
+        // 解析失败使用默认值
+      }
+    }
+
+    // 解析 CooldownConfig JSON
+    if (props.options?.CooldownConfig) {
+      try {
+        const parsed = JSON.parse(props.options.CooldownConfig);
+        const cfg = { ...defaultCooldownConfig, ...parsed };
+        setCooldownConfig(cfg);
+        setCooldownConfigRow({ ...cfg });
       } catch (e) {
         // 解析失败使用默认值
       }
@@ -401,6 +457,211 @@ export default function SettingsMonitoring(props) {
           <Row>
             <Button size='default' onClick={onSubmitHealthConfig}>
               {t('保存健康度设置')}
+            </Button>
+          </Row>
+        </div>
+        {/* 渠道冷却系统配置 */}
+        <div style={{ marginTop: 24 }}>
+          <Typography.Title heading={5} style={{ marginBottom: 16 }}>
+            {t('渠道冷却系统')}
+          </Typography.Title>
+          <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginBottom: 16 }}>
+            {t('启用后，渠道连续失败达到阈值将自动进入冷却期，冷却期内请求会自动跳过该渠道。支持基于 TTFB 的慢请求检测。')}
+          </Typography.Text>
+          <Row gutter={16} style={{ marginBottom: 12 }}>
+            <Col xs={24} sm={8} md={6}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                <Typography.Text strong>{t('启用冷却系统')}</Typography.Text>
+                <Switch
+                  checked={cooldownConfig.enabled}
+                  checkedText='｜'
+                  uncheckedText='〇'
+                  onChange={(v) => setCooldownConfig({ ...cooldownConfig, enabled: v })}
+                />
+              </div>
+            </Col>
+            <Col xs={24} sm={8} md={6}>
+              <div style={{ marginBottom: 12 }}>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                  {t('失败阈值')}
+                </Typography.Text>
+                <InputNumber
+                  value={cooldownConfig.fail_threshold}
+                  min={1}
+                  max={100}
+                  step={1}
+                  suffix={t('次')}
+                  style={{ width: 160 }}
+                  onChange={(v) => setCooldownConfig({ ...cooldownConfig, fail_threshold: v })}
+                />
+                <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                  {t('连续失败达到此次数后触发冷却')}
+                </Typography.Text>
+              </div>
+            </Col>
+            <Col xs={24} sm={8} md={6}>
+              <div style={{ marginBottom: 12 }}>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                  {t('慢请求阈值')}
+                </Typography.Text>
+                <InputNumber
+                  value={cooldownConfig.slow_request_threshold_sec}
+                  min={0}
+                  max={600}
+                  step={5}
+                  suffix={t('秒')}
+                  style={{ width: 160 }}
+                  onChange={(v) => setCooldownConfig({ ...cooldownConfig, slow_request_threshold_sec: v })}
+                />
+                <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                  {t('TTFB 超过此时间视为失败，0=禁用')}
+                </Typography.Text>
+              </div>
+            </Col>
+          </Row>
+          {cooldownConfig.enabled && (
+            <>
+              <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+                {t('各类错误冷却时长')}
+              </Typography.Text>
+              <Row gutter={16} style={{ marginBottom: 12 }}>
+                <Col xs={12} sm={8} md={4}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
+                      {t('认证错误')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.auth_cooldown_sec}
+                      min={1} max={7200} step={10} suffix='s'
+                      style={{ width: '100%' }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, auth_cooldown_sec: v })}
+                    />
+                  </div>
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
+                      {t('服务器错误')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.server_cooldown_sec}
+                      min={1} max={7200} step={10} suffix='s'
+                      style={{ width: '100%' }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, server_cooldown_sec: v })}
+                    />
+                  </div>
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
+                      {t('超时错误')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.timeout_cooldown_sec}
+                      min={1} max={7200} step={10} suffix='s'
+                      style={{ width: '100%' }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, timeout_cooldown_sec: v })}
+                    />
+                  </div>
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
+                      {t('限流错误')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.rate_limit_cooldown_sec}
+                      min={1} max={7200} step={10} suffix='s'
+                      style={{ width: '100%' }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, rate_limit_cooldown_sec: v })}
+                    />
+                  </div>
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
+                      {t('软错误')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.soft_error_cooldown_sec}
+                      min={1} max={7200} step={10} suffix='s'
+                      style={{ width: '100%' }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, soft_error_cooldown_sec: v })}
+                    />
+                  </div>
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text size='small' style={{ display: 'block', marginBottom: 4 }}>
+                      {t('慢请求')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.slow_cooldown_sec}
+                      min={1} max={7200} step={10} suffix='s'
+                      style={{ width: '100%' }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, slow_cooldown_sec: v })}
+                    />
+                  </div>
+                </Col>
+              </Row>
+              <Row gutter={16} style={{ marginBottom: 12 }}>
+                <Col xs={24} sm={8} md={6}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                      {t('最大冷却时长')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.max_cooldown_sec}
+                      min={10} max={86400} step={60}
+                      suffix={t('秒')}
+                      style={{ width: 200 }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, max_cooldown_sec: v })}
+                    />
+                    <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                      {t('指数退避的上限')}
+                    </Typography.Text>
+                  </div>
+                </Col>
+                <Col xs={24} sm={8} md={6}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                      {t('最小冷却时长')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.min_cooldown_sec}
+                      min={1} max={600} step={5}
+                      suffix={t('秒')}
+                      style={{ width: 200 }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, min_cooldown_sec: v })}
+                    />
+                    <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                      {t('指数退避的下限')}
+                    </Typography.Text>
+                  </div>
+                </Col>
+                <Col xs={24} sm={8} md={6}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                      {t('自动禁用阈值')}
+                    </Typography.Text>
+                    <InputNumber
+                      value={cooldownConfig.auto_ban_after_cooldowns}
+                      min={0} max={100} step={1}
+                      suffix={t('次')}
+                      style={{ width: 200 }}
+                      onChange={(v) => setCooldownConfig({ ...cooldownConfig, auto_ban_after_cooldowns: v })}
+                    />
+                    <Typography.Text type='tertiary' size='small' style={{ display: 'block', marginTop: 4 }}>
+                      {t('冷却达到此次数后自动禁用渠道，0=不自动禁用')}
+                    </Typography.Text>
+                  </div>
+                </Col>
+              </Row>
+            </>
+          )}
+          <Row>
+            <Button size='default' onClick={onSubmitCooldownConfig}>
+              {t('保存冷却配置')}
             </Button>
           </Row>
         </div>

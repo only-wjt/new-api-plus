@@ -102,7 +102,10 @@ func Distribute() func(c *gin.Context) {
 				if preferredChannelID, found := service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup); found {
 					preferred, err := model.CacheGetChannel(preferredChannelID)
 					if err == nil && preferred != nil {
-						if preferred.Status != common.ChannelStatusEnabled {
+						// 检查亲和渠道是否正在冷却中，冷却中则跳过亲和走普通选择
+						if model.ChannelCooldownFilter != nil && model.ChannelCooldownFilter(preferred.Id) {
+							// 渠道在冷却中，跳过亲和
+						} else if preferred.Status != common.ChannelStatusEnabled {
 							if service.ShouldSkipRetryAfterChannelAffinityFailure(c) {
 								abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorChannelDisabled))
 								return

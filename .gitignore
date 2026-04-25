@@ -37,3 +37,7 @@ bin/
 token_estimator_test.go
 
 *.exe~
+
+# AI 工具会话数据
+.adnify/
+.bitfun/
