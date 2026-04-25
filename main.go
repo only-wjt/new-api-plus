@@ -131,7 +131,10 @@ func main() {
 		return service.GlobalCooldownManager.IsCoolingDown(key)
 	}
 	model.ChannelLeastCooldown = func(channelIDs []int) int {
-		if service.GlobalCooldownManager == nil && len(channelIDs) > 0 {
+		if len(channelIDs) == 0 {
+			return 0
+		}
+		if service.GlobalCooldownManager == nil {
 			return channelIDs[0]
 		}
 		keys := make([]string, len(channelIDs))
