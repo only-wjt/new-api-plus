@@ -390,20 +390,15 @@ func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) b
 func processChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError) {
 	logger.LogError(c, fmt.Sprintf("channel error (channel #%d, status code: %d): %s", channelError.ChannelId, err.StatusCode, err.Error()))
 
-	// 冷却系统：记录失败（超时不算错误，可能是模型推理时间长）
+	// 冷却系统：记录失败
 	if service.GlobalCooldownManager != nil {
 		errCategory := service.ClassifyRelayError(err.StatusCode)
-		if errCategory != service.ErrCategoryTimeout {
-			cooldownKey := service.BuildCooldownKeySimple(channelError.ChannelId)
-			service.GlobalCooldownManager.RecordFailure(cooldownKey, errCategory)
-		}
+		cooldownKey := service.BuildCooldownKeySimple(channelError.ChannelId)
+		service.GlobalCooldownManager.RecordFailure(cooldownKey, errCategory)
 	}
-	// 健康度：记录失败（超时不计为失败）
+	// 健康度：记录失败
 	if service.GlobalHealthScorer != nil {
-		errCategory := service.ClassifyRelayError(err.StatusCode)
-		if errCategory != service.ErrCategoryTimeout {
-			service.GlobalHealthScorer.RecordResult(channelError.ChannelId, false)
-		}
+		service.GlobalHealthScorer.RecordResult(channelError.ChannelId, false)
 	}
 
 	// 不要使用context获取渠道信息，异步处理时可能会出现渠道信息不一致的情况
