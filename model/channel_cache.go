@@ -22,6 +22,10 @@ var channelSyncLock sync.RWMutex
 var ChannelCooldownFilter func(channelID int) bool // 返回 true = 该渠道正在冷却中
 var ChannelLeastCooldown func(channelIDs []int) int // 返回冷却剩余时间最短的渠道 ID
 
+// OptionUpdateCallback 选项更新回调（由 service 层注入）
+// 当 updateOptionMap 处理到特定 key 时触发，用于重新加载子系统配置
+var OptionUpdateCallback func(key string)
+
 func InitChannelCache() {
 	if !common.MemoryCacheEnabled {
 		return

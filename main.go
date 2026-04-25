@@ -145,6 +145,16 @@ func main() {
 		return service.ExtractChannelID(leastKey)
 	}
 
+	// 注入选项更新回调（当 CooldownConfig/HealthConfig 保存时立即重新加载）
+	model.OptionUpdateCallback = func(key string) {
+		switch key {
+		case "CooldownConfig":
+			service.LoadCooldownConfig()
+		case "HealthConfig":
+			service.LoadHealthConfig()
+		}
+	}
+
 	// 启动节点心跳（仅集群模式）
 	service.StartNodeHeartbeat()
 
