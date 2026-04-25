@@ -199,6 +199,11 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			newAPIError = channelErr
 			break
 		}
+		// 冷却跳过优先级：当前优先级全部冷却，channel 为 nil 表示需要降级到下一个优先级
+		if channel == nil {
+			logger.LogInfo(c, "当前优先级无可用渠道（冷却中），尝试降级到下一优先级")
+			continue
+		}
 
 		addUsedChannel(c, channel.Id)
 		bodyStorage, bodyErr := common.GetBodyStorage(c)
@@ -274,6 +279,14 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 	}
 
+	// 兜底：如果循环结束但 newAPIError 仍为 nil（例如所有优先级渠道均在冷却中被跳过）
+	if newAPIError == nil {
+		newAPIError = types.NewError(
+			fmt.Errorf("分组 %s 下模型 %s 的所有渠道均在冷却中，请稍后重试", relayInfo.TokenGroup, relayInfo.OriginModelName),
+			types.ErrorCodeGetChannelFailed,
+		)
+	}
+
 	useChannel := c.GetStringSlice("use_channel")
 	if len(useChannel) > 1 {
 		retryLogStr := fmt.Sprintf("重试：%s", strings.Trim(strings.Join(strings.Fields(fmt.Sprint(useChannel)), "->"), "[]"))
@@ -345,7 +358,8 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		return nil, types.NewError(fmt.Errorf("获取分组 %s 下模型 %s 的可用渠道失败（retry）: %s", selectGroup, info.OriginModelName, err.Error()), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}
 	if channel == nil {
-		return nil, types.NewError(fmt.Errorf("分组 %s 下模型 %s 的可用渠道不存在（retry）", selectGroup, info.OriginModelName), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
+		// 返回 (nil, nil) 而非 error —— 上层循环 continue 到下一个 retry 降级优先级
+		return nil, nil
 	}
 
 	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, info.OriginModelName)

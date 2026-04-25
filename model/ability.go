@@ -121,7 +121,7 @@ func GetChannel(group string, model string, retry int) (*Channel, error) {
 	}
 
 	// 冷却过滤：跳过正在冷却中的渠道
-	if ChannelCooldownFilter != nil && len(abilities) > 1 {
+	if ChannelCooldownFilter != nil {
 		var notCooling []Ability
 		var allIDs []int
 		var coolingIDs []int
@@ -133,17 +133,28 @@ func GetChannel(group string, model string, retry int) (*Channel, error) {
 				coolingIDs = append(coolingIDs, ab.ChannelId)
 			}
 		}
-		if len(notCooling) > 0 && len(coolingIDs) > 0 {
+		if len(coolingIDs) == 0 {
+			// 没有冷却渠道，无需过滤
+		} else if len(notCooling) > 0 {
 			common.SysLog(fmt.Sprintf("冷却过滤(DB): group=%s, model=%s, 跳过冷却渠道 %v, 剩余 %d 个", group, model, coolingIDs, len(notCooling)))
 			abilities = notCooling
-		} else if len(notCooling) == 0 && ChannelLeastCooldown != nil {
-			// 全部冷却 → 降级到冷却剩余时间最短的渠道
-			leastID := ChannelLeastCooldown(allIDs)
-			common.SysLog(fmt.Sprintf("冷却降级(DB): group=%s, model=%s, 所有渠道 %v 均在冷却, 降级使用 #%d", group, model, allIDs, leastID))
-			channel := Channel{}
-			channel.Id = leastID
-			err = DB.First(&channel, "id = ?", channel.Id).Error
-			return &channel, err
+		} else {
+			// 全部冷却 → 检查是否有更低优先级可降级
+			_, nextErr := getPriority(group, model, retry+1)
+			if nextErr == nil {
+				// 有下一优先级，返回 nil 触发 retry 降级
+				common.SysLog(fmt.Sprintf("冷却跳过优先级(DB): group=%s, model=%s, 渠道 %v 全部冷却, 跳过降级", group, model, allIDs))
+				return nil, nil
+			}
+			// 已是最低优先级 → 降级到冷却最短的渠道
+			if ChannelLeastCooldown != nil {
+				leastID := ChannelLeastCooldown(allIDs)
+				common.SysLog(fmt.Sprintf("冷却降级(DB): group=%s, model=%s, 所有渠道 %v 均在冷却(最低优先级), 降级使用 #%d", group, model, allIDs, leastID))
+				channel := Channel{}
+				channel.Id = leastID
+				err = DB.First(&channel, "id = ?", channel.Id).Error
+				return &channel, err
+			}
 		}
 	}
 

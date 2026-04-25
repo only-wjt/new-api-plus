@@ -169,7 +169,7 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 	}
 
 	// 冷却过滤：跳过正在冷却中的渠道
-	if ChannelCooldownFilter != nil && len(targetChannels) > 1 {
+	if ChannelCooldownFilter != nil {
 		var notCooling []*Channel
 		var allIDs []int
 		var coolingIDs []int
@@ -181,7 +181,9 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 				coolingIDs = append(coolingIDs, ch.Id)
 			}
 		}
-		if len(notCooling) > 0 && len(coolingIDs) > 0 {
+		if len(coolingIDs) == 0 {
+			// 没有冷却渠道，无需过滤
+		} else if len(notCooling) > 0 {
 			// 部分渠道冷却，使用未冷却的渠道
 			common.SysLog(fmt.Sprintf("冷却过滤: group=%s, model=%s, 跳过冷却渠道 %v, 剩余 %d 个", group, model, coolingIDs, len(notCooling)))
 			targetChannels = notCooling
@@ -189,12 +191,20 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 			for _, ch := range targetChannels {
 				sumWeight += ch.GetWeight()
 			}
-		} else if len(notCooling) == 0 && ChannelLeastCooldown != nil {
-			// 全部冷却 → 降级到冷却剩余时间最短的渠道
-			leastID := ChannelLeastCooldown(allIDs)
-			common.SysLog(fmt.Sprintf("冷却降级: group=%s, model=%s, 所有渠道 %v 均在冷却, 降级使用 #%d", group, model, allIDs, leastID))
-			if ch, ok := channelsIDM[leastID]; ok {
-				return ch, nil
+		} else {
+			// 全部冷却（包括只有 1 个渠道也在冷却）
+			// 如果还有更低优先级可降级，返回 nil 触发 retry 降级
+			if retry < len(uniquePriorities)-1 {
+				common.SysLog(fmt.Sprintf("冷却跳过优先级: group=%s, model=%s, 优先级 %d 下渠道 %v 全部冷却, 跳过降级", group, model, targetPriority, allIDs))
+				return nil, nil
+			}
+			// 已是最低优先级，无法再降级 → 降级到冷却剩余时间最短的渠道
+			if ChannelLeastCooldown != nil {
+				leastID := ChannelLeastCooldown(allIDs)
+				common.SysLog(fmt.Sprintf("冷却降级: group=%s, model=%s, 所有渠道 %v 均在冷却(最低优先级), 降级使用 #%d", group, model, allIDs, leastID))
+				if ch, ok := channelsIDM[leastID]; ok {
+					return ch, nil
+				}
 			}
 			// fallback: 不过滤，使用原始列表
 		}
