@@ -219,6 +219,17 @@ func SetApiRouter(router *gin.Engine) {
 			performanceRoute.GET("/logs", controller.GetLogFiles)
 			performanceRoute.DELETE("/logs", controller.CleanupLogFiles)
 		}
+		monitorAlertRoute := apiRouter.Group("/monitor_alert")
+		monitorAlertRoute.Use(middleware.RootAuth())
+		{
+			monitorAlertRoute.POST("/test", controller.TestMonitorAlert)
+			monitorAlertRoute.GET("/overview", controller.GetMonitorOverview)
+			monitorAlertRoute.GET("/channel_stability", controller.GetChannelStability)
+			monitorAlertRoute.GET("/channel/:id", controller.GetChannelDetail)
+			monitorAlertRoute.GET("/group_stability", controller.GetGroupStability)
+			monitorAlertRoute.GET("/alert_stats", controller.GetAlertStats)
+			monitorAlertRoute.GET("/alert_history", controller.GetAlertHistory)
+		}
 		ratioSyncRoute := apiRouter.Group("/ratio_sync")
 		ratioSyncRoute.Use(middleware.RootAuth())
 		{

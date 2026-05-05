@@ -115,6 +115,12 @@ func main() {
 	// 惊喜日活动定时任务
 	service.StartSurpriseDayTask()
 
+	// 监控告警定时任务
+	service.StartMonitorAlertTask()
+
+	// 告警历史清理任务（保留15天）
+	service.StartAlertHistoryCleanupTask()
+
 	// 初始化节点 ID
 	common.InitNodeID()
 

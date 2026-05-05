@@ -73,6 +73,9 @@ func updateSystemStatus() {
 	}
 
 	latestSystemStatus.Store(status)
+
+	// 记录历史快照（内部会限制为 15 分钟一次）
+	RecordSystemStatusSnapshot(status)
 }
 
 // GetSystemStatus 获取当前系统状态

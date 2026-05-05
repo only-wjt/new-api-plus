@@ -41,6 +41,7 @@ const routerMap = {
   log: '/console/log',
   midjourney: '/console/midjourney',
   setting: '/console/setting',
+  'monitor-alert': '/console/monitor-alert',
   about: '/about',
   detail: '/console',
   pricing: '/pricing',
@@ -182,6 +183,12 @@ const SiderBar = ({ onNavigate = () => {} }) => {
         itemKey: 'user',
         to: '/user',
         className: isAdmin() ? '' : 'tableHiddle',
+      },
+      {
+        text: t('监控告警'),
+        itemKey: 'monitor-alert',
+        to: '/monitor-alert',
+        className: isRoot() ? '' : 'tableHiddle',
       },
       {
         text: t('系统设置'),

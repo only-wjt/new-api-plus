@@ -240,7 +240,15 @@ func InitLogDB() (err error) {
 		}
 		common.SysLog("database migration started")
 		err = migrateLOGDB()
-		return err
+		if err != nil {
+			return err
+		}
+		
+		if err := addMonitorAlertIndexes(); err != nil {
+			common.SysLog("addMonitorAlertIndexes failed: " + err.Error())
+		}
+		
+		return nil
 	} else {
 		common.FatalLog(err)
 	}
@@ -282,6 +290,7 @@ func migrateDB() error {
 		&UserOAuthBinding{},
 		&SurpriseDayEvent{},
 		&SurpriseDayWinner{},
+		&AlertHistory{},
 	)
 	if err != nil {
 		return err

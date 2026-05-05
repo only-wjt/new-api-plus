@@ -101,6 +101,13 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, data 
 			return nil
 		}
 		return sendGotifyNotify(gotifyUrl, gotifyToken, userSetting.GotifyPriority, data)
+	case dto.NotifyTypeServerChan:
+		sendKey := userSetting.ServerChanSendKey
+		if sendKey == "" {
+			common.SysLog(fmt.Sprintf("user %d has no ServerChan SendKey, skip sending", userId))
+			return nil
+		}
+		return sendServerChanNotify(sendKey, data)
 	}
 	return nil
 }

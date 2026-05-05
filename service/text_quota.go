@@ -295,7 +295,6 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 		quotaCalculateDecimal := dModelPrice.Mul(dQuotaPerUnit).Mul(dGroupRatio)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(audioInputQuota)
-		quotaCalculateDecimal = quotaCalculateDecimal.Add(dImageGenerationCallQuota)
 
 		// 时间动态倍率（影响全部费用，在 OtherRatios 之前）
 		if relayInfo.PriceData.TimeDynamicMultiplier != 0 && relayInfo.PriceData.TimeDynamicMultiplier != 1.0 {

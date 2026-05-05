@@ -2,7 +2,7 @@ package middleware
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -12,10 +12,10 @@ import (
 	"github.com/QuantumNous/new-api/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 )
 
 const maintenanceRedisKey = "maintenance:current"
-const maintenanceRedisTTL = 5 * time.Minute
 
 // MaintenanceCheck 维护模式检查中间件
 // 在 relay 和核心 API 路由上挂载，用于拦截维护期间的用户请求
@@ -104,14 +104,23 @@ func MaintenanceCheck() gin.HandlerFunc {
 }
 
 // getMaintenanceState 获取维护状态
-// 优先从 Redis 读取，失败则回退到配置
+// 优先从 Redis 读取；缓存未命中时回退到配置并回填 Redis
 func getMaintenanceState() *system_setting.MaintenanceSetting {
 	if common.RedisEnabled {
 		setting, err := getMaintenanceFromRedis()
-		if err == nil && setting != nil {
-			return setting
+		if err == nil {
+			if setting != nil {
+				return setting
+			}
+
+			fallbackSetting := system_setting.GetMaintenanceSetting()
+			if err := SetMaintenanceToRedis(fallbackSetting); err != nil {
+				logger.LogError(context.Background(), "同步维护状态到 Redis 失败: "+err.Error())
+			}
+			return fallbackSetting
 		}
-		// Redis 读取失败，回退到配置
+
+		// 真实 Redis 读取错误才记录日志；redis.Nil 在 getMaintenanceFromRedis 中作为缓存未命中处理。
 		if err != nil {
 			logger.LogError(context.Background(), "从 Redis 读取维护状态失败，回退到配置: "+err.Error())
 		}
@@ -123,12 +132,15 @@ func getMaintenanceState() *system_setting.MaintenanceSetting {
 func getMaintenanceFromRedis() (*system_setting.MaintenanceSetting, error) {
 	ctx := context.Background()
 	val, err := common.RDB.Get(ctx, maintenanceRedisKey).Result()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 
 	var setting system_setting.MaintenanceSetting
-	err = json.Unmarshal([]byte(val), &setting)
+	err = common.Unmarshal([]byte(val), &setting)
 	if err != nil {
 		return nil, err
 	}
@@ -142,12 +154,12 @@ func SetMaintenanceToRedis(setting *system_setting.MaintenanceSetting) error {
 	}
 
 	ctx := context.Background()
-	data, err := json.Marshal(setting)
+	data, err := common.Marshal(setting)
 	if err != nil {
 		return err
 	}
 
-	return common.RDB.Set(ctx, maintenanceRedisKey, string(data), maintenanceRedisTTL).Err()
+	return common.RDB.Set(ctx, maintenanceRedisKey, string(data), 0).Err()
 }
 
 // DeleteMaintenanceFromRedis 删除 Redis 中的维护状态
