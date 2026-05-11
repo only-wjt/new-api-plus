@@ -297,7 +297,7 @@ type ChannelStabilityItem struct {
 // GetChannelStability 获取所有渠道的稳定性数据
 func GetChannelStability(start, end int64) []ChannelStabilityItem {
 	var channels []model.Channel
-	model.DB.Select("id, name, type, status, `group`").Find(&channels)
+	model.DB.Select("id, name, type, status, "+groupColExpr()).Find(&channels)
 
 	// 用一次查询拿到所有渠道的统计
 	type chanStat struct {
@@ -443,7 +443,7 @@ type ChannelDetailResp struct {
 
 func GetChannelDetail(channelID int, start, end int64) (*ChannelDetailResp, error) {
 	var ch model.Channel
-	if err := model.DB.Select("id, name, type, status, `group`").First(&ch, channelID).Error; err != nil {
+	if err := model.DB.Select("id, name, type, status, "+groupColExpr()).First(&ch, channelID).Error; err != nil {
 		return nil, fmt.Errorf("渠道不存在: %v", err)
 	}
 

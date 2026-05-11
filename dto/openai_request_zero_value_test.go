@@ -50,6 +50,20 @@ func TestGeneralOpenAIRequestPreserveExplicitZeroValues(t *testing.T) {
 	require.True(t, gjson.GetBytes(encoded, "return_related_questions").Exists())
 }
 
+func TestGeneralOpenAIRequestGetMaxTokensPtrPrefersExplicitMaxCompletionTokensZero(t *testing.T) {
+	maxTokens := uint(100)
+	maxCompletionTokens := uint(0)
+	req := GeneralOpenAIRequest{
+		MaxTokens:           &maxTokens,
+		MaxCompletionTokens: &maxCompletionTokens,
+	}
+
+	got := req.GetMaxTokensPtr()
+	require.NotNil(t, got)
+	require.Equal(t, uint(0), *got)
+	require.Equal(t, uint(0), req.GetMaxTokens())
+}
+
 func TestOpenAIResponsesRequestPreserveExplicitZeroValues(t *testing.T) {
 	raw := []byte(`{
 		"model":"gpt-4.1",

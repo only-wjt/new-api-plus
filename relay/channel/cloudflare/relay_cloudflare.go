@@ -14,7 +14,6 @@ import (
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/types"
-	"github.com/samber/lo"
 
 	"github.com/gin-gonic/gin"
 )
@@ -23,8 +22,8 @@ func convertCf2CompletionsRequest(textRequest dto.GeneralOpenAIRequest) *CfReque
 	p, _ := textRequest.Prompt.(string)
 	return &CfRequest{
 		Prompt:      p,
-		MaxTokens:   textRequest.GetMaxTokens(),
-		Stream:      lo.FromPtrOr(textRequest.Stream, false),
+		MaxTokens:   textRequest.GetMaxTokensPtr(),
+		Stream:      textRequest.Stream,
 		Temperature: textRequest.Temperature,
 	}
 }

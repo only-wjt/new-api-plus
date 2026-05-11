@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/dto"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
 	"github.com/gin-gonic/gin"
@@ -52,4 +53,19 @@ func TestDoAwsClientRequest_AppliesRuntimeHeaderOverrideToAnthropicBeta(t *testi
 	values, ok := anthropicBeta.([]any)
 	require.True(t, ok)
 	require.Equal(t, []any{"computer-use-2025-01-24"}, values)
+}
+
+func TestConvertToNovaRequestUsesMaxCompletionTokens(t *testing.T) {
+	maxTokens := uint(100)
+	maxCompletionTokens := uint(0)
+	req := &dto.GeneralOpenAIRequest{
+		MaxTokens:           &maxTokens,
+		MaxCompletionTokens: &maxCompletionTokens,
+	}
+
+	novaReq := convertToNovaRequest(req)
+
+	require.NotNil(t, novaReq.InferenceConfig)
+	require.NotNil(t, novaReq.InferenceConfig.MaxTokens)
+	require.Equal(t, 0, *novaReq.InferenceConfig.MaxTokens)
 }

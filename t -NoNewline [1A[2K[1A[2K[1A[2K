@@ -1,0 +1,20 @@
+[33m2bb69757[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfeature/channel-availability-enhancement[m[33m, [m[1;32mfix/code-review-issues[m[33m)[m feat: 渠道可用性与集群兼容增强 — 后端核心模块
+[33m2ea62fd2[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmain[m[33m)[m feat: 更新控制台配置与首页数据状态管理
+[33md36ec965[m fix: 放宽最大并发设置上限至1000
+[33m148ff5ee[m feat: 付费用户并发保底 + 个人设置页展示最大并发数
+[33m2e606faa[m merge: 合并 sync-upstream 到 main（上游同步完成）
+[33m59db0013[m[33m ([m[1;32msync-upstream[m[33m)[m merge: 同步上游 QuantumNous/new-api 并修复冲突
+[33mcebdc7b9[m fix: 订阅信任旁路修复 + 滑动窗口结算同步
+[33m8ac0625c[m feat: 新用户注册/创建时设置默认并发限制
+[33maed6cdda[m feat: 首页营销配置系统重构
+[33m81db7312[m fix: 合并充值付费状态修复 (#fix/redemption-ispaid)
+[33m40afec67[m[33m ([m[1;31morigin/fix/redemption-ispaid[m[33m, [m[1;32mfix/redemption-ispaid[m[33m)[m fix: 修复充值后未标记付费用户导致并发限制不生效
+[33m5b9dcf1b[m[33m ([m[1;31mupstream/main[m[33m, [m[1;31mupstream/HEAD[m[33m)[m Merge pull request #4311 from KoellM/fix-gemini-3-toolconfig
+[33md75a0467[m chore(docker-compose): set default redis password
+[33m209645e2[m feat(topup-log): add NODE_NAME env var for audit logs
+[33m6ff8c7ab[m[33m ([m[1;33mtag: [m[1;33mv0.12.14[m[33m)[m fix(topup-log): keep row expandable and warn admins on legacy logs
+[33mc31343ac[m fix(log): hide admin identity in user-visible management logs
+[33mb2e62a44[m[33m ([m[1;33mtag: [m[1;33mv0.12.13[m[33m)[m fix(topup): harden top-up search against DoS and cap user queries to 30 days
+[33m92534262[m fix(user): invalidate user and token caches when disabling user
+[33m209d90e8[m feat(topup): add admin-only audit info to top-up logs
+[33me2807c5f[m feat: enhance SSRF protection

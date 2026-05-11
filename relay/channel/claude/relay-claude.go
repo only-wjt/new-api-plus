@@ -1,11 +1,15 @@
 package claude
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
+	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -30,6 +34,35 @@ const (
 	WebSearchMaxUsesMedium = 5
 	WebSearchMaxUsesHigh   = 10
 )
+
+func inferMimeTypeFromFilename(filename string) string {
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext == "" {
+		return ""
+	}
+	return mime.TypeByExtension(ext)
+}
+
+func normalizeClaudeFileMimeType(filename string, mimeType string) string {
+	mimeType = strings.ToLower(strings.TrimSpace(strings.Split(mimeType, ";")[0]))
+	if mimeType == "" || mimeType == "application/octet-stream" {
+		if inferred := inferMimeTypeFromFilename(filename); inferred != "" {
+			return strings.ToLower(strings.TrimSpace(strings.Split(inferred, ";")[0]))
+		}
+	}
+	return mimeType
+}
+
+func textClaudeMediaMessageFromBase64(base64Data string) (dto.ClaudeMediaMessage, bool) {
+	decoded, err := base64.StdEncoding.DecodeString(base64Data)
+	if err != nil || !utf8.Valid(decoded) {
+		return dto.ClaudeMediaMessage{}, false
+	}
+	return dto.ClaudeMediaMessage{
+		Type: "text",
+		Text: common.GetPointer(string(decoded)),
+	}, true
+}
 
 func stopReasonClaude2OpenAI(reason string) string {
 	return reasonmap.ClaudeStopReasonToOpenAIFinishReason(reason)
@@ -385,6 +418,26 @@ func RequestOpenAI2ClaudeMessage(c *gin.Context, textRequest dto.GeneralOpenAIRe
 						if err != nil {
 							return nil, fmt.Errorf("get file data failed: %s", err.Error())
 						}
+						filename := ""
+						if mediaMessage.Type == dto.ContentTypeFile {
+							if file := mediaMessage.GetFile(); file != nil {
+								filename = file.FileName
+							}
+						}
+						mimeType = normalizeClaudeFileMimeType(filename, mimeType)
+
+						if mediaMessage.Type == dto.ContentTypeFile {
+							if strings.HasPrefix(mimeType, "text/") {
+								if textMessage, ok := textClaudeMediaMessageFromBase64(base64Data); ok {
+									claudeMediaMessages = append(claudeMediaMessages, textMessage)
+								}
+								continue
+							}
+							if !strings.HasPrefix(mimeType, "application/pdf") && !strings.HasPrefix(mimeType, "image/") {
+								continue
+							}
+						}
+
 						claudeMediaMessage := dto.ClaudeMediaMessage{
 							Source: &dto.ClaudeMessageSource{
 								Type: "base64",
@@ -567,12 +620,14 @@ func ResponseClaude2OpenAI(claudeResponse *dto.ClaudeResponse) *dto.OpenAITextRe
 	}
 	choice.SetStringContent(responseText)
 	if len(responseThinking) > 0 {
-		choice.ReasoningContent = responseThinking
+		choice.ReasoningContent = &responseThinking
 	}
 	if len(tools) > 0 {
 		choice.Message.SetToolCalls(tools)
 	}
-	choice.Message.ReasoningContent = thinkingContent
+	if thinkingContent != "" {
+		choice.Message.ReasoningContent = &thinkingContent
+	}
 	fullTextResponse.Model = claudeResponse.Model
 	choices = append(choices, choice)
 	fullTextResponse.Choices = choices
