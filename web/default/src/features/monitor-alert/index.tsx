@@ -965,7 +965,7 @@ function GroupTab() {
   return (
     <div className='space-y-3'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <Select value={dimension} onValueChange={setDimension}>
+        <Select value={dimension} onValueChange={(value) => { if (value !== null) setDimension(value) }}>
           <SelectTrigger className='w-40'><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value='group'>{t('By group')}</SelectItem>
@@ -1024,7 +1024,7 @@ function HistoryTab() {
   return (
     <div className='space-y-3'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <Select value={alertType || 'all'} onValueChange={(value) => setAlertType(value === 'all' ? '' : value)}>
+        <Select value={alertType || 'all'} onValueChange={(value) => setAlertType(value === 'all' || value === null ? '' : value)}>
           <SelectTrigger className='w-48'><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value='all'>{t('All alert types')}</SelectItem>
