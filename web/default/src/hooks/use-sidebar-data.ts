@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   Activity,
+  AlertTriangle,
   Key,
   FileText,
   Wallet,
@@ -119,6 +120,11 @@ export function useSidebarData(): SidebarData {
             title: t('Cooldown and health'),
             url: '/channel-health',
             icon: HeartPulse,
+          },
+          {
+            title: t('Monitor alerts'),
+            url: '/monitor-alert',
+            icon: AlertTriangle,
           },
           {
             title: t('Models'),
