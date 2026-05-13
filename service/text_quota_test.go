@@ -439,3 +439,131 @@ func TestComposeTieredTextQuotaErrorFallbackUsesPreConsumedQuota(t *testing.T) {
 	require.Equal(t, int64(12500), summary.ToolCallSurchargeQuota.Round(0).IntPart())
 	require.Equal(t, 14500, quota)
 }
+
+func TestDecideTextSettlementTreatsEmptyStreamAsZeroQuota(t *testing.T) {
+	relayInfo := &relaycommon.RelayInfo{
+		IsStream:              true,
+		ReceivedResponseCount: 0,
+		StreamStatus:          relaycommon.NewStreamStatus(),
+	}
+	relayInfo.StreamStatus.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+
+	decision := decideTextSettlement(relayInfo, &dto.Usage{
+		PromptTokens:     100,
+		CompletionTokens: 0,
+		TotalTokens:      100,
+	}, textQuotaSummary{PromptTokens: 100, TotalTokens: 100, Quota: 100})
+
+	require.Equal(t, textSettlementReasonEmptyResponse, decision.Reason)
+	require.True(t, decision.IsEmptyResponse)
+	require.True(t, decision.OverrideQuota)
+	require.False(t, decision.AllowTieredSettlement)
+	require.Equal(t, 0, decision.Quota)
+}
+
+func TestDecideTextSettlementDoesNotTreatClientAbortAsEmptyResponse(t *testing.T) {
+	relayInfo := &relaycommon.RelayInfo{
+		IsStream:              true,
+		ReceivedResponseCount: 0,
+		StreamStatus:          relaycommon.NewStreamStatus(),
+	}
+	relayInfo.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, nil)
+
+	decision := decideTextSettlement(relayInfo, nil, textQuotaSummary{PromptTokens: 100, TotalTokens: 100, Quota: 100})
+
+	require.Equal(t, textSettlementReasonClientAborted, decision.Reason)
+	require.True(t, decision.IsClientAborted)
+	require.False(t, decision.IsEmptyResponse)
+	require.False(t, decision.OverrideQuota)
+	require.True(t, decision.AllowTieredSettlement)
+}
+
+func TestDecideTextSettlementKeepsNormalStreamWithChunks(t *testing.T) {
+	relayInfo := &relaycommon.RelayInfo{
+		IsStream:              true,
+		ReceivedResponseCount: 1,
+		StreamStatus:          relaycommon.NewStreamStatus(),
+	}
+	relayInfo.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
+
+	decision := decideTextSettlement(relayInfo, &dto.Usage{
+		PromptTokens:     100,
+		CompletionTokens: 10,
+		TotalTokens:      110,
+	}, textQuotaSummary{PromptTokens: 100, CompletionTokens: 10, TotalTokens: 110, Quota: 100})
+
+	require.Equal(t, textSettlementReasonNormal, decision.Reason)
+	require.False(t, decision.IsEmptyResponse)
+	require.False(t, decision.IsClientAborted)
+	require.False(t, decision.OverrideQuota)
+	require.True(t, decision.AllowTieredSettlement)
+}
+
+func TestDecideTextSettlementTreatsRoleOnlyChunksAsEmptyResponse(t *testing.T) {
+	relayInfo := &relaycommon.RelayInfo{
+		IsStream:              true,
+		ReceivedResponseCount: 1,
+		StreamStatus:          relaycommon.NewStreamStatus(),
+	}
+	relayInfo.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
+
+	decision := decideTextSettlement(relayInfo, &dto.Usage{
+		PromptTokens:     100,
+		CompletionTokens: 0,
+		TotalTokens:      100,
+	}, textQuotaSummary{PromptTokens: 100, TotalTokens: 100, Quota: 100})
+
+	require.Equal(t, textSettlementReasonEmptyResponse, decision.Reason)
+	require.True(t, decision.IsEmptyResponse)
+	require.True(t, decision.OverrideQuota)
+	require.False(t, decision.AllowTieredSettlement)
+	require.Equal(t, 0, decision.Quota)
+}
+
+func TestDecideTextSettlementKeepsReasoningOutputBillable(t *testing.T) {
+	relayInfo := &relaycommon.RelayInfo{
+		IsStream:              true,
+		ReceivedResponseCount: 1,
+		StreamStatus:          relaycommon.NewStreamStatus(),
+	}
+	relayInfo.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
+
+	decision := decideTextSettlement(relayInfo, &dto.Usage{
+		PromptTokens:     100,
+		CompletionTokens: 0,
+		TotalTokens:      100,
+		CompletionTokenDetails: dto.OutputTokenDetails{
+			ReasoningTokens: 10,
+		},
+	}, textQuotaSummary{PromptTokens: 100, TotalTokens: 100, Quota: 100})
+
+	require.Equal(t, textSettlementReasonNormal, decision.Reason)
+	require.False(t, decision.IsEmptyResponse)
+	require.False(t, decision.OverrideQuota)
+	require.True(t, decision.AllowTieredSettlement)
+}
+
+func TestAppendTextSettlementDecisionInfoAddsAuditFields(t *testing.T) {
+	relayInfo := &relaycommon.RelayInfo{
+		IsStream:              true,
+		ReceivedResponseCount: 0,
+		SendResponseCount:     0,
+	}
+	other := map[string]interface{}{}
+	decision := textSettlementDecision{
+		Reason:          textSettlementReasonEmptyResponse,
+		IsEmptyResponse: true,
+		OverrideQuota:   true,
+		Quota:           0,
+	}
+
+	appendTextSettlementDecisionInfo(other, decision, relayInfo, &dto.Usage{PromptTokens: 100})
+
+	require.Equal(t, textSettlementReasonEmptyResponse, other["settlement_reason"])
+	require.Equal(t, true, other["has_upstream_usage"])
+	require.Equal(t, true, other["settlement_quota_overridden"])
+	require.Equal(t, 0, other["settlement_override_quota"])
+	require.Equal(t, true, other["empty_response"])
+	require.Equal(t, 0, other["received_response_count"])
+	require.Equal(t, 0, other["send_response_count"])
+}
