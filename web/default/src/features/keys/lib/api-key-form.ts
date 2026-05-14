@@ -21,14 +21,41 @@ import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 import { DEFAULT_GROUP } from '../constants'
 import { type ApiKeyFormData, type ApiKey } from '../types'
 
+const optionalNonNegativeNumberSchema = z.preprocess((value) => {
+  if (value === '' || value === null) return undefined
+  if (typeof value === 'number' && Number.isNaN(value)) return undefined
+  return value
+}, z.number().min(0).optional())
+
+const optionalDateSchema = z.preprocess((value) => {
+  if (value instanceof Date && Number.isNaN(value.getTime())) return undefined
+  return value
+}, z.date().optional())
+
+function getSafeQuotaDisplayValue(quota: number): number {
+  const rawQuota = Number.isFinite(quota) && quota > 0 ? quota : 0
+  const displayValue = quotaUnitsToDollars(rawQuota)
+
+  return Number.isFinite(displayValue) ? displayValue : 0
+}
+
+function getSafeExpiredDate(expiredTime: number): Date | undefined {
+  if (!Number.isFinite(expiredTime) || expiredTime <= 0) return undefined
+
+  const date = new Date(expiredTime * 1000)
+  if (Number.isNaN(date.getTime())) return undefined
+
+  return date
+}
+
 // ============================================================================
 // Form Schema
 // ============================================================================
 
 export const apiKeyFormSchema = z.object({
   name: z.string().min(1, 'Name is required'),
-  remain_quota_dollars: z.number().min(0).optional(),
-  expired_time: z.date().optional(),
+  remain_quota_dollars: optionalNonNegativeNumberSchema,
+  expired_time: optionalDateSchema,
   unlimited_quota: z.boolean(),
   model_limits: z.array(z.string()),
   allow_ips: z.string().optional(),
@@ -100,11 +127,8 @@ export function transformApiKeyToFormDefaults(
 ): ApiKeyFormValues {
   return {
     name: apiKey.name,
-    remain_quota_dollars: quotaUnitsToDollars(apiKey.remain_quota),
-    expired_time:
-      apiKey.expired_time > 0
-        ? new Date(apiKey.expired_time * 1000)
-        : undefined,
+    remain_quota_dollars: getSafeQuotaDisplayValue(apiKey.remain_quota),
+    expired_time: getSafeExpiredDate(apiKey.expired_time),
     unlimited_quota: apiKey.unlimited_quota,
     model_limits: apiKey.model_limits
       ? apiKey.model_limits.split(',').filter(Boolean)
