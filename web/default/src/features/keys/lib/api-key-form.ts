@@ -21,17 +21,6 @@ import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 import { DEFAULT_GROUP } from '../constants'
 import { type ApiKeyFormData, type ApiKey } from '../types'
 
-const optionalNonNegativeNumberSchema = z.preprocess((value) => {
-  if (value === '' || value === null) return undefined
-  if (typeof value === 'number' && Number.isNaN(value)) return undefined
-  return value
-}, z.number().min(0).optional())
-
-const optionalDateSchema = z.preprocess((value) => {
-  if (value instanceof Date && Number.isNaN(value.getTime())) return undefined
-  return value
-}, z.date().optional())
-
 function getSafeQuotaDisplayValue(quota: number): number {
   const rawQuota = Number.isFinite(quota) && quota > 0 ? quota : 0
   const displayValue = quotaUnitsToDollars(rawQuota)
@@ -54,8 +43,8 @@ function getSafeExpiredDate(expiredTime: number): Date | undefined {
 
 export const apiKeyFormSchema = z.object({
   name: z.string().min(1, 'Name is required'),
-  remain_quota_dollars: optionalNonNegativeNumberSchema,
-  expired_time: optionalDateSchema,
+  remain_quota_dollars: z.number().min(0).optional(),
+  expired_time: z.date().optional(),
   unlimited_quota: z.boolean(),
   model_limits: z.array(z.string()),
   allow_ips: z.string().optional(),

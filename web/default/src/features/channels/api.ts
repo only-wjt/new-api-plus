@@ -452,6 +452,81 @@ export async function getTagModels(
 }
 
 // ============================================================================
+// Channel Cooldown & Health
+// ============================================================================
+
+export type ChannelCooldownEntry = {
+  cooldown_key: string
+  channel_id: number
+  key_index?: number
+  fail_count: number
+  cooldown_count: number
+  cooldown_until: number
+  error_category: string
+  last_fail_time: number
+  remaining_seconds?: number
+}
+
+export type ChannelHealthScore = {
+  channel_id: number
+  score: number
+  sample_count: number
+  success_count: number
+  fail_count: number
+  slow_count: number
+}
+
+export type ChannelHealthScoreMap = Record<string, ChannelHealthScore>
+
+/**
+ * Get all channels currently in cooldown
+ */
+export async function getChannelCooldowns(): Promise<{
+  success: boolean
+  message?: string
+  data?: ChannelCooldownEntry[]
+}> {
+  const res = await api.get('/api/channel/cooldown')
+  return res.data
+}
+
+/**
+ * Clear cooldown for a single cooldown key (e.g. "ch:123" or "ch:123:2")
+ */
+export async function clearChannelCooldown(cooldownKey: string): Promise<{
+  success: boolean
+  message?: string
+}> {
+  const res = await api.delete(
+    `/api/channel/cooldown/${encodeURIComponent(cooldownKey)}`
+  )
+  return res.data
+}
+
+/**
+ * Clear cooldown for all channels
+ */
+export async function clearAllChannelCooldowns(): Promise<{
+  success: boolean
+  message?: string
+}> {
+  const res = await api.delete('/api/channel/cooldown')
+  return res.data
+}
+
+/**
+ * Get current health scores for all channels
+ */
+export async function getChannelHealthStats(): Promise<{
+  success: boolean
+  message?: string
+  data?: ChannelHealthScoreMap
+}> {
+  const res = await api.get('/api/channel/health')
+  return res.data
+}
+
+// ============================================================================
 // Utility Functions
 // ============================================================================
 

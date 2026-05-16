@@ -81,6 +81,12 @@ export interface UserProfile {
   telegram_id?: string
   /** LinuxDO ID (OAuth) */
   linux_do_id?: string
+  /** User max concurrent setting (0 = use global default) */
+  max_concurrent?: number
+  /** Effective concurrent limit (resolved from override -> group -> global) */
+  effective_concurrency?: number
+  /** Whether the user is marked as a paid user */
+  is_paid?: boolean
 }
 
 /**

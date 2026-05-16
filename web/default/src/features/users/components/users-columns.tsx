@@ -265,6 +265,53 @@ export function useUsersColumns(): ColumnDef<User>[] {
       meta: { label: t('Role') },
     },
     {
+      id: 'max_concurrent',
+      accessorKey: 'max_concurrent',
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={t('Concurrency')} />
+      ),
+      cell: ({ row }) => {
+        const value = (row.original.max_concurrent || 0) as number
+        if (value >= 1) {
+          return (
+            <StatusBadge
+              label={String(value)}
+              variant='info'
+              copyable={false}
+            />
+          )
+        }
+        return (
+          <StatusBadge
+            label={t('Default')}
+            variant='neutral'
+            copyable={false}
+          />
+        )
+      },
+      enableSorting: false,
+      meta: { label: t('Concurrency'), mobileHidden: true },
+    },
+    {
+      id: 'is_paid',
+      accessorKey: 'is_paid',
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={t('Paid')} />
+      ),
+      cell: ({ row }) => {
+        const isPaid = !!row.original.is_paid
+        return (
+          <StatusBadge
+            label={isPaid ? t('Yes') : t('No')}
+            variant={isPaid ? 'success' : 'neutral'}
+            copyable={false}
+          />
+        )
+      },
+      enableSorting: false,
+      meta: { label: t('Paid'), mobileHidden: true },
+    },
+    {
       id: 'invite_info',
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('Invite Info')} />

@@ -54,6 +54,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { createUser, updateUser, getUser, getGroups } from '../api'
 import { BINDING_FIELDS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
@@ -394,6 +395,88 @@ export function UsersMutateDrawer({
                       </FormItem>
                     )}
                   />
+                </div>
+              )}
+
+              {/* Concurrency & Billing (Update only) */}
+              {isUpdate && (
+                <div className='space-y-4'>
+                  <h3 className='text-sm font-medium'>
+                    {t('Concurrency & Billing')}
+                  </h3>
+
+                  <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                    <FormField
+                      control={form.control}
+                      name='max_concurrent'
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('Max Concurrent')}</FormLabel>
+                          <FormControl>
+                            <Input
+                              type='number'
+                              min={0}
+                              max={10000}
+                              step={1}
+                              placeholder='0'
+                              value={
+                                field.value === undefined ||
+                                field.value === null
+                                  ? ''
+                                  : field.value
+                              }
+                              onChange={(e) => {
+                                const next = e.target.value
+                                if (next === '') {
+                                  field.onChange(undefined)
+                                  return
+                                }
+                                const parsed = Number(next)
+                                field.onChange(
+                                  Number.isFinite(parsed) ? parsed : undefined
+                                )
+                              }}
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            {t(
+                              '0 = use global default, >=1 = independent override (max 10000)'
+                            )}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name='is_paid'
+                      render={({ field }) => (
+                        <FormItem className='flex flex-col justify-start'>
+                          <FormLabel>{t('Paid User')}</FormLabel>
+                          <div className='flex h-10 items-center gap-2 rounded-md border px-3'>
+                            <FormControl>
+                              <Switch
+                                checked={!!field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <span className='text-muted-foreground text-xs'>
+                              {field.value
+                                ? t('Marked as paid user')
+                                : t('Not a paid user')}
+                            </span>
+                          </div>
+                          <FormDescription>
+                            {t(
+                              'Paid users will have access to paid-only features'
+                            )}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
                 </div>
               )}
 

@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { SystemBehaviorSection } from '../general/system-behavior-section'
+import { ChannelReliabilitySettingsSection } from '../integrations/channel-reliability-settings-section'
 import { EmailSettingsSection } from '../integrations/email-settings-section'
 import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
 import { WorkerSettingsSection } from '../integrations/worker-settings-section'
@@ -25,6 +26,9 @@ import { PerformanceSection } from '../maintenance/performance-section'
 import { UpdateCheckerSection } from '../maintenance/update-checker-section'
 import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
+import { ConcurrencySection } from './concurrency-section'
+import { SurpriseDaySection } from './surprise-day-section'
+import { TimeDynamicRatioSection } from './time-dynamic-ratio-section'
 
 const OPERATIONS_SECTIONS = [
   {
@@ -47,22 +51,31 @@ const OPERATIONS_SECTIONS = [
     titleKey: 'Monitoring & Alerts',
     descriptionKey: 'Configure channel monitoring and automation',
     build: (settings: OperationsSettings) => (
-      <MonitoringSettingsSection
-        defaultValues={{
-          ChannelDisableThreshold: settings.ChannelDisableThreshold,
-          QuotaRemindThreshold: settings.QuotaRemindThreshold,
-          AutomaticDisableChannelEnabled:
-            settings.AutomaticDisableChannelEnabled,
-          AutomaticEnableChannelEnabled: settings.AutomaticEnableChannelEnabled,
-          AutomaticDisableKeywords: settings.AutomaticDisableKeywords,
-          AutomaticDisableStatusCodes: settings.AutomaticDisableStatusCodes,
-          AutomaticRetryStatusCodes: settings.AutomaticRetryStatusCodes,
-          'monitor_setting.auto_test_channel_enabled':
-            settings['monitor_setting.auto_test_channel_enabled'],
-          'monitor_setting.auto_test_channel_minutes':
-            settings['monitor_setting.auto_test_channel_minutes'],
-        }}
-      />
+      <div className='space-y-8'>
+        <MonitoringSettingsSection
+          defaultValues={{
+            ChannelDisableThreshold: settings.ChannelDisableThreshold,
+            QuotaRemindThreshold: settings.QuotaRemindThreshold,
+            AutomaticDisableChannelEnabled:
+              settings.AutomaticDisableChannelEnabled,
+            AutomaticEnableChannelEnabled:
+              settings.AutomaticEnableChannelEnabled,
+            AutomaticDisableKeywords: settings.AutomaticDisableKeywords,
+            AutomaticDisableStatusCodes: settings.AutomaticDisableStatusCodes,
+            AutomaticRetryStatusCodes: settings.AutomaticRetryStatusCodes,
+            'monitor_setting.auto_test_channel_enabled':
+              settings['monitor_setting.auto_test_channel_enabled'],
+            'monitor_setting.auto_test_channel_minutes':
+              settings['monitor_setting.auto_test_channel_minutes'],
+          }}
+        />
+        <ChannelReliabilitySettingsSection
+          defaultValues={{
+            HealthConfig: settings.HealthConfig ?? '',
+            CooldownConfig: settings.CooldownConfig ?? '',
+          }}
+        />
+      </div>
     ),
   },
   {
@@ -139,6 +152,51 @@ const OPERATIONS_SECTIONS = [
             settings['perf_metrics_setting.bucket_time'] ?? 'hour',
           'perf_metrics_setting.retention_days':
             settings['perf_metrics_setting.retention_days'] ?? 0,
+        }}
+      />
+    ),
+  },
+  {
+    id: 'concurrency',
+    titleKey: 'User concurrency limits',
+    descriptionKey: 'Configure per-user concurrent request limits',
+    build: () => <ConcurrencySection />,
+  },
+  {
+    id: 'time-dynamic-ratio',
+    titleKey: 'Time dynamic ratio',
+    descriptionKey: 'Configure time-based billing multipliers',
+    build: () => <TimeDynamicRatioSection />,
+  },
+  {
+    id: 'surprise-day',
+    titleKey: 'Surprise day',
+    descriptionKey: 'Configure surprise day rewards and event settlement',
+    build: (settings: OperationsSettings) => (
+      <SurpriseDaySection
+        defaultValues={{
+          'surprise_day_setting.enabled':
+            settings['surprise_day_setting.enabled'],
+          'surprise_day_setting.visibility':
+            settings['surprise_day_setting.visibility'],
+          'surprise_day_setting.top1_refund_percent':
+            settings['surprise_day_setting.top1_refund_percent'],
+          'surprise_day_setting.top2_refund_percent':
+            settings['surprise_day_setting.top2_refund_percent'],
+          'surprise_day_setting.top3_refund_percent':
+            settings['surprise_day_setting.top3_refund_percent'],
+          'surprise_day_setting.lucky_draw_count':
+            settings['surprise_day_setting.lucky_draw_count'],
+          'surprise_day_setting.lucky_draw_quota':
+            settings['surprise_day_setting.lucky_draw_quota'],
+          'surprise_day_setting.settlement_hour':
+            settings['surprise_day_setting.settlement_hour'],
+          'surprise_day_setting.settlement_minute':
+            settings['surprise_day_setting.settlement_minute'],
+          'surprise_day_setting.timezone':
+            settings['surprise_day_setting.timezone'],
+          'surprise_day_setting.exclude_user_ids':
+            settings['surprise_day_setting.exclude_user_ids'],
         }}
       />
     ),

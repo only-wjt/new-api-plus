@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Activity, BarChart3, WalletCards } from 'lucide-react'
+import { Activity, BarChart3, WalletCards, Zap } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatCompactNumber, formatQuota } from '@/lib/format'
 import { getRoleLabel } from '@/lib/roles'
@@ -77,6 +77,9 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
   const displayName = getDisplayName(profile)
   const initials = getUserInitials(profile)
   const roleLabel = getRoleLabel(profile.role)
+  const effectiveConcurrency = profile.effective_concurrency ?? 0
+  const concurrencyLabel =
+    effectiveConcurrency > 0 ? String(effectiveConcurrency) : t('Default')
   const stats = [
     {
       label: t('Current Balance'),
@@ -96,6 +99,12 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
       description: t('Total requests made'),
       icon: Activity,
     },
+    {
+      label: t('Max Concurrent'),
+      value: concurrencyLabel,
+      description: t('Effective concurrent request limit'),
+      icon: Zap,
+    },
   ]
 
   return (
@@ -109,7 +118,7 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
           </Avatar>
 
           <div className='min-w-0 flex-1 space-y-1.5 sm:space-y-3'>
-            <div className='flex min-w-0 items-center gap-2'>
+            <div className='flex min-w-0 flex-wrap items-center gap-2'>
               <h1 className='truncate text-xl font-semibold tracking-tight sm:text-2xl'>
                 {displayName}
               </h1>
@@ -118,6 +127,22 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
                 variant='neutral'
                 copyable={false}
               />
+              <StatusBadge
+                label={`ID: ${profile.id}`}
+                variant='info'
+                copyable
+                copyText={String(profile.id)}
+                aria-label={t('User ID {{id}}, click to copy', {
+                  id: profile.id,
+                })}
+              />
+              {profile.is_paid && (
+                <StatusBadge
+                  label={t('Paid')}
+                  variant='success'
+                  copyable={false}
+                />
+              )}
             </div>
 
             <div className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:gap-x-4 sm:text-sm'>
@@ -134,12 +159,17 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
                   <span className='truncate'>{profile.group}</span>
                 </>
               )}
+              <span>•</span>
+              <span className='inline-flex items-center gap-1 truncate'>
+                <Zap className='size-3.5 shrink-0' aria-hidden='true' />
+                {t('Concurrency')}: {concurrencyLabel}
+              </span>
             </div>
           </div>
         </div>
       </div>
       <div className='border-t'>
-        <div className='divide-border/60 grid grid-cols-3 divide-x'>
+        <div className='divide-border/60 grid grid-cols-2 divide-x divide-y sm:grid-cols-4 sm:divide-y-0'>
           {stats.map((item) => (
             <div key={item.label} className='min-w-0 px-3 py-3 sm:px-5 sm:py-4'>
               <div className='flex items-center gap-2'>

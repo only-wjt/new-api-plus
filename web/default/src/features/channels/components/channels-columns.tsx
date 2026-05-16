@@ -26,6 +26,7 @@ import {
   ChevronRight,
   ListOrdered,
   Shuffle,
+  Snowflake,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -52,7 +53,11 @@ import {
   dotColorMap,
   textColorMap,
 } from '@/components/status-badge'
-import { getCodexUsage } from '../api'
+import {
+  type ChannelCooldownEntry,
+  type ChannelHealthScore,
+  getCodexUsage,
+} from '../api'
 import { CHANNEL_STATUS_CONFIG, MODEL_FETCHABLE_TYPES } from '../constants'
 import {
   formatBalance,
@@ -182,6 +187,353 @@ function UpstreamUpdateTags({ channel }: { channel: Channel }) {
           }}
         />
       )}
+    </div>
+  )
+}
+
+/**
+ * Cooldown badge: shows remaining cooldown time + tooltip with details and clear action.
+ *
+ * Supports multi-key channels: when a single channel has multiple cooldown
+ * entries (e.g. cooldown_key like "ch:123:2"), the badge shows the longest
+ * remaining time, and the tooltip lists every entry with its own clear action.
+ */
+function ChannelCooldownBadge({ entries }: { entries: ChannelCooldownEntry[] }) {
+  const { t } = useTranslation()
+  const { clearCooldown } = useChannels()
+  const [pendingClearKey, setPendingClearKey] = useState<string | null>(null)
+  const [isClearing, setIsClearing] = useState(false)
+
+  // Filter out entries that already expired client-side (defense in depth) and
+  // sort by remaining time desc so the displayed badge reflects the worst case.
+  const active = entries
+    .filter((e) => (e.remaining_seconds ?? 0) > 0)
+    .sort((a, b) => (b.remaining_seconds ?? 0) - (a.remaining_seconds ?? 0))
+
+  if (active.length === 0) return null
+
+  const headline = active[0]
+  const remainingSec = headline.remaining_seconds ?? 0
+  const minutes = Math.floor(remainingSec / 60)
+  const seconds = remainingSec % 60
+  const timeLabel =
+    minutes > 0
+      ? `${minutes}m${seconds.toString().padStart(2, '0')}s`
+      : `${seconds}s`
+  const badgeLabel =
+    active.length > 1 ? `${timeLabel} ×${active.length}` : timeLabel
+  const formatRemaining = (sec: number) => {
+    const m = Math.floor(sec / 60)
+    const s = sec % 60
+    return m > 0 ? `${m}m${s.toString().padStart(2, '0')}s` : `${s}s`
+  }
+  const formatUntil = (until: number | undefined) =>
+    until ? new Date(until * 1000).toLocaleString() : '-'
+
+  const pendingEntry = pendingClearKey
+    ? active.find((e) => e.cooldown_key === pendingClearKey) ?? null
+    : null
+
+  const handleConfirm = async () => {
+    if (!pendingClearKey || isClearing) return
+    setIsClearing(true)
+    try {
+      await clearCooldown(pendingClearKey)
+      toast.success(t('Cooldown cleared'))
+      setPendingClearKey(null)
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to clear cooldown')
+      )
+    } finally {
+      setIsClearing(false)
+    }
+  }
+
+  return (
+    <>
+      <TooltipProvider delay={100}>
+        <Tooltip>
+          <TooltipTrigger render={<span />}>
+            <StatusBadge
+              icon={Snowflake}
+              label={badgeLabel}
+              variant='info'
+              showDot={false}
+              size='sm'
+              copyable={false}
+              className='cursor-pointer'
+              onClick={(e: React.MouseEvent) => {
+                e.stopPropagation()
+                // Single entry → confirm directly. Multi entries → also default
+                // to clearing the longest one; users can click individual rows
+                // inside the tooltip for finer control.
+                setPendingClearKey(headline.cooldown_key)
+              }}
+            />
+          </TooltipTrigger>
+          <TooltipContent side='top' className='max-w-sm'>
+            <div className='space-y-2 text-xs'>
+              {active.length === 1 ? (
+                <div className='space-y-1'>
+                  <div>
+                    {t('Error category:')} {headline.error_category || '-'}
+                  </div>
+                  <div>
+                    {t('Cooldown count:')} {headline.cooldown_count}
+                  </div>
+                  <div>
+                    {t('Resumes at:')} {formatUntil(headline.cooldown_until)}
+                  </div>
+                  <div className='text-muted-foreground'>
+                    {t('Click to clear cooldown')}
+                  </div>
+                </div>
+              ) : (
+                <div className='space-y-1.5'>
+                  <div className='font-medium'>
+                    {t('Cooldown entries')} ({active.length})
+                  </div>
+                  {active.map((entry) => {
+                    const remaining = entry.remaining_seconds ?? 0
+                    const keyLabel =
+                      entry.key_index !== undefined && entry.key_index >= 0
+                        ? `#${entry.key_index}`
+                        : entry.cooldown_key
+                    return (
+                      <button
+                        key={entry.cooldown_key}
+                        type='button'
+                        className='hover:bg-muted flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left'
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPendingClearKey(entry.cooldown_key)
+                        }}
+                      >
+                        <span className='font-mono'>{keyLabel}</span>
+                        <span className='text-muted-foreground'>
+                          {entry.error_category || '-'}
+                        </span>
+                        <span>{formatRemaining(remaining)}</span>
+                      </button>
+                    )
+                  })}
+                  <div className='text-muted-foreground'>
+                    {t('Click an entry to clear that cooldown')}
+                  </div>
+                </div>
+              )}
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <ConfirmDialog
+        open={pendingClearKey !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingClearKey(null)
+        }}
+        title={t('Clear this cooldown?')}
+        desc={
+          pendingEntry?.key_index !== undefined && pendingEntry.key_index >= 0
+            ? `${t('The channel will rejoin routing immediately.')} (#${pendingEntry.key_index})`
+            : t('The channel will rejoin routing immediately.')
+        }
+        confirmText={t('Clear')}
+        isLoading={isClearing}
+        handleConfirm={handleConfirm}
+      />
+    </>
+  )
+}
+
+/**
+ * Health score dot: shows a colored dot based on rolling success rate.
+ * On wide screens also shows the score percentage; on narrow screens only
+ * the dot remains as the tooltip trigger area.
+ */
+function ChannelHealthDot({
+  score,
+  isMobile,
+}: {
+  score: ChannelHealthScore
+  isMobile: boolean
+}) {
+  const { t } = useTranslation()
+  // The provider already filters by sample_count > 0 logically, but keep a
+  // defensive guard in case backend ever returns an empty record.
+  if (!score || score.sample_count <= 0) return null
+
+  const percent = Math.round(score.score * 100)
+  let dotVariant: 'success' | 'warning' | 'danger' = 'success'
+  if (percent < 70) {
+    dotVariant = 'danger'
+  } else if (percent < 90) {
+    dotVariant = 'warning'
+  }
+
+  const successRateLabel = `${percent}%`
+
+  return (
+    <TooltipProvider delay={100}>
+      <Tooltip>
+        <TooltipTrigger render={<span />}>
+          <span
+            className='inline-flex cursor-help items-center gap-1 text-xs font-medium'
+            aria-label={t('Channel health score')}
+          >
+            <span
+              className={cn(
+                'inline-block size-1.5 shrink-0 rounded-full',
+                dotColorMap[dotVariant]
+              )}
+              aria-hidden='true'
+            />
+            {!isMobile && (
+              <span className={cn(textColorMap[dotVariant])}>
+                {successRateLabel}
+              </span>
+            )}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side='top' className='max-w-xs'>
+          <div className='space-y-1 text-xs'>
+            <div>
+              {t('Success rate:')} {successRateLabel}
+            </div>
+            <div>
+              {t('Success:')} {score.success_count}
+            </div>
+            {score.slow_count > 0 && (
+              <div className='text-warning'>
+                {t('Slow requests:')} {score.slow_count}
+              </div>
+            )}
+            <div>
+              {t('Failures:')} {score.fail_count}
+            </div>
+            <div>
+              {t('Total samples:')} {score.sample_count}
+            </div>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
+/**
+ * Status cell for non-tag channel rows: status badge + cooldown badge + health dot.
+ */
+function ChannelStatusCell({
+  channel,
+  status,
+}: {
+  channel: Channel
+  status: number
+}) {
+  const { t } = useTranslation()
+  const { getChannelCooldowns, getChannelHealthScore, isMobile } = useChannels()
+
+  const config =
+    CHANNEL_STATUS_CONFIG[status as keyof typeof CHANNEL_STATUS_CONFIG] ||
+    CHANNEL_STATUS_CONFIG[0]
+
+  const isMultiKey = isMultiKeyChannel(channel)
+  const keySize = channel.channel_info?.multi_key_size ?? 0
+  const disabledCount = channel.channel_info?.multi_key_status_list
+    ? Object.keys(channel.channel_info.multi_key_status_list).length
+    : 0
+  const enabledCount = Math.max(0, keySize - disabledCount)
+  const label =
+    isMultiKey && keySize > 0
+      ? `${t(config.label)} (${enabledCount}/${keySize})`
+      : t(config.label)
+
+  // O(1) lookup against the indexed data from provider.
+  const cooldownEntries = getChannelCooldowns(channel.id)
+  const healthScore = getChannelHealthScore(channel.id)
+
+  // Auto-disabled (status === 3): show reason and time tooltip on the badge itself
+  let baseBadge: React.ReactNode = (
+    <StatusBadge
+      label={label}
+      variant={config.variant}
+      showDot={config.showDot}
+      size='sm'
+      copyable={false}
+    />
+  )
+
+  if (status === 3) {
+    let statusReason = ''
+    let statusTime = ''
+    try {
+      const otherInfo = channel.other_info
+        ? JSON.parse(channel.other_info)
+        : null
+      if (otherInfo) {
+        statusReason = otherInfo.status_reason || ''
+        statusTime = otherInfo.status_time
+          ? formatTimestampToDate(otherInfo.status_time)
+          : ''
+      }
+    } catch {
+      /* empty */
+    }
+
+    if (statusReason || statusTime) {
+      baseBadge = (
+        <TooltipProvider delay={100}>
+          <Tooltip>
+            <TooltipTrigger render={<span />}>
+              <StatusBadge
+                label={label}
+                variant={config.variant}
+                showDot={config.showDot}
+                size='sm'
+                copyable={false}
+              />
+            </TooltipTrigger>
+            <TooltipContent side='top' className='max-w-xs'>
+              <div className='space-y-1 text-xs'>
+                {statusReason && (
+                  <div>
+                    {t('Reason:')} {statusReason}
+                  </div>
+                )}
+                {statusTime && (
+                  <div>
+                    {t('Time:')} {statusTime}
+                  </div>
+                )}
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )
+    }
+  }
+
+  // Health dot is only shown for enabled channels with samples
+  const showHealthDot = status === 1 && healthScore && healthScore.sample_count > 0
+  const activeCooldownEntries = (cooldownEntries ?? []).filter(
+    (entry) => (entry.remaining_seconds ?? 0) > 0
+  )
+  const showCooldownBadge = activeCooldownEntries.length > 0
+
+  if (!showHealthDot && !showCooldownBadge) {
+    return baseBadge
+  }
+
+  return (
+    <div className='flex flex-wrap items-center gap-1.5'>
+      {baseBadge}
+      {showCooldownBadge ? (
+        <ChannelCooldownBadge entries={activeCooldownEntries} />
+      ) : null}
+      {showHealthDot && healthScore ? (
+        <ChannelHealthDot score={healthScore} isMobile={isMobile} />
+      ) : null}
     </div>
   )
 }
@@ -732,7 +1084,7 @@ export function useChannelsColumns(): ColumnDef<Channel>[] {
         const status = row.getValue('status') as number
         const channel = row.original as Channel
 
-        // Tag row: show aggregated status
+        // Tag row: show aggregated status (no cooldown / health overlays)
         if (isTagRow) {
           const childrenCount = (row.original as TagRow).children?.length || 0
           const hasEnabled = status === 1
@@ -760,81 +1112,7 @@ export function useChannelsColumns(): ColumnDef<Channel>[] {
         }
 
         // Regular channel row
-        const config =
-          CHANNEL_STATUS_CONFIG[status as keyof typeof CHANNEL_STATUS_CONFIG] ||
-          CHANNEL_STATUS_CONFIG[0]
-
-        const isMultiKey = isMultiKeyChannel(channel)
-        const keySize = channel.channel_info?.multi_key_size ?? 0
-        const disabledCount = channel.channel_info?.multi_key_status_list
-          ? Object.keys(channel.channel_info.multi_key_status_list).length
-          : 0
-        const enabledCount = Math.max(0, keySize - disabledCount)
-        const label =
-          isMultiKey && keySize > 0
-            ? `${t(config.label)} (${enabledCount}/${keySize})`
-            : t(config.label)
-
-        // Auto-disabled: show reason and time tooltip
-        if (status === 3) {
-          let statusReason = ''
-          let statusTime = ''
-          try {
-            const otherInfo = channel.other_info
-              ? JSON.parse(channel.other_info)
-              : null
-            if (otherInfo) {
-              statusReason = otherInfo.status_reason || ''
-              statusTime = otherInfo.status_time
-                ? formatTimestampToDate(otherInfo.status_time)
-                : ''
-            }
-          } catch {
-            /* empty */
-          }
-
-          if (statusReason || statusTime) {
-            return (
-              <TooltipProvider delay={100}>
-                <Tooltip>
-                  <TooltipTrigger render={<span />}>
-                    <StatusBadge
-                      label={label}
-                      variant={config.variant}
-                      showDot={config.showDot}
-                      size='sm'
-                      copyable={false}
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent side='top' className='max-w-xs'>
-                    <div className='space-y-1 text-xs'>
-                      {statusReason && (
-                        <div>
-                          {t('Reason:')} {statusReason}
-                        </div>
-                      )}
-                      {statusTime && (
-                        <div>
-                          {t('Time:')} {statusTime}
-                        </div>
-                      )}
-                    </div>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            )
-          }
-        }
-
-        return (
-          <StatusBadge
-            label={label}
-            variant={config.variant}
-            showDot={config.showDot}
-            size='sm'
-            copyable={false}
-          />
-        )
+        return <ChannelStatusCell channel={channel} status={status} />
       },
       filterFn: (row, id, value) => {
         if (!value || value.length === 0 || value.includes('all')) return true
@@ -843,7 +1121,7 @@ export function useChannelsColumns(): ColumnDef<Channel>[] {
         if (value.includes('disabled')) return status !== 1
         return false
       },
-      size: 120,
+      size: 160,
       enableSorting: false,
     },
 

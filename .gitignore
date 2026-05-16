@@ -45,3 +45,9 @@ skills-lock.json
 # AI 工具会话数据
 .adnify/
 .bitfun/
+
+# 本地运行日志与产物
+new-api-server.err.log
+new-api-server.out.log
+build-win.log
+.run-data/

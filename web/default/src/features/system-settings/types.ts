@@ -39,6 +39,17 @@ export type UpdateOptionResponse = {
   message: string
 }
 
+export type ConfirmPaymentComplianceResponse = {
+  success: boolean
+  message: string
+  data?: {
+    confirmed: boolean
+    terms_version: string
+    confirmed_at: number
+    confirmed_by: number
+  }
+}
+
 export type DeleteLogsResponse = {
   success: boolean
   message: string
@@ -215,6 +226,11 @@ export type BillingSettings = {
   PayMethods: string
   'payment_setting.amount_options': string
   'payment_setting.amount_discount': string
+  'payment_setting.compliance_confirmed': boolean
+  'payment_setting.compliance_terms_version': string
+  'payment_setting.compliance_confirmed_at': number
+  'payment_setting.compliance_confirmed_by': number
+  'payment_setting.compliance_confirmed_ip': string
   StripeApiSecret: string
   StripeWebhookSecret: string
   StripePriceId: string
@@ -294,36 +310,8 @@ export type OperationsSettings = {
   'perf_metrics_setting.flush_interval': number
   'perf_metrics_setting.bucket_time': 'hour' | 'minute' | '5min'
   'perf_metrics_setting.retention_days': number
-}
-
-export type OperationSettings = {
-  'monitor_alert_setting.enabled': boolean
-  'monitor_alert_setting.serverchan_send_key': string
-  'monitor_alert_setting.site_name': string
-  'monitor_alert_setting.check_interval_minutes': number
-  'monitor_alert_setting.alert_cooldown_minutes': number
-  'monitor_alert_setting.timezone': string
-  'monitor_alert_setting.cpu_alert_enabled': boolean
-  'monitor_alert_setting.cpu_alert_threshold': number
-  'monitor_alert_setting.memory_alert_enabled': boolean
-  'monitor_alert_setting.memory_alert_threshold': number
-  'monitor_alert_setting.disk_alert_enabled': boolean
-  'monitor_alert_setting.disk_alert_threshold': number
-  'monitor_alert_setting.channel_mass_fail_enabled': boolean
-  'monitor_alert_setting.channel_mass_fail_count': number
-  'monitor_alert_setting.all_channel_down_enabled': boolean
-  'monitor_alert_setting.error_rate_alert_enabled': boolean
-  'monitor_alert_setting.error_rate_threshold': number
-  'monitor_alert_setting.error_rate_min_samples': number
-  'monitor_alert_setting.slow_request_alert_enabled': boolean
-  'monitor_alert_setting.slow_request_threshold_sec': number
-  'monitor_alert_setting.slow_stream_ttfb_threshold_sec': number
-  'monitor_alert_setting.slow_request_min_count': number
-  'monitor_alert_setting.daily_report_enabled': boolean
-  'monitor_alert_setting.daily_report_hour': number
-  'monitor_alert_setting.balance_alert_enabled': boolean
-  'monitor_alert_setting.low_balance_threshold': number
-  'monitor_alert_setting.quota_exhausted_alert_enabled': boolean
+  HealthConfig: string
+  CooldownConfig: string
   'surprise_day_setting.enabled': boolean
   'surprise_day_setting.visibility': 'all' | 'admin'
   'surprise_day_setting.top1_refund_percent': number

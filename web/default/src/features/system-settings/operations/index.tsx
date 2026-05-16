@@ -20,12 +20,80 @@ import { useMemo } from 'react'
 import { useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useStatus } from '@/hooks/use-status'
+import { api } from '@/lib/api'
 import { getOptionValue, useSystemOptions } from '../hooks/use-system-options'
 import type { OperationsSettings } from '../types'
 import {
   OPERATIONS_DEFAULT_SECTION,
   getOperationsSectionContent,
 } from './section-registry.tsx'
+
+export type ConcurrencySettingsData = {
+  enabled: boolean
+  free_default: number
+  paid_default: number
+}
+
+export type TimeDynamicRatioRule = {
+  id: string
+  name: string
+  enabled: boolean
+  priority: number
+  start_time: string
+  end_time: string
+  weekdays: number[]
+  groups: string[]
+  models: string[]
+  multiplier: number
+}
+
+export type TimeDynamicRatioSettingsData = {
+  enabled: boolean
+  rules: TimeDynamicRatioRule[]
+}
+
+export async function getConcurrencySettings() {
+  const res = await api.get<{
+    success: boolean
+    message: string
+    data: ConcurrencySettingsData
+  }>('/api/concurrency/setting')
+  return res.data
+}
+
+export async function updateConcurrencySettings(data: ConcurrencySettingsData) {
+  const res = await api.put<{ success: boolean; message: string }>(
+    '/api/concurrency/setting',
+    data
+  )
+  return res.data
+}
+
+export async function getTimeDynamicRatioSettings() {
+  const res = await api.get<{
+    success: boolean
+    message: string
+    data: TimeDynamicRatioSettingsData
+  }>('/api/time-dynamic-ratio/')
+  return res.data
+}
+
+export async function updateTimeDynamicRatioSettings(
+  data: TimeDynamicRatioSettingsData
+) {
+  const res = await api.put<{ success: boolean; message: string }>(
+    '/api/time-dynamic-ratio/',
+    data
+  )
+  return res.data
+}
+
+export async function testMonitorAlert() {
+  const res = await api.post<{ success: boolean; message: string }>(
+    '/api/monitor_alert/test'
+  )
+  return res.data
+}
 
 const defaultOperationsSettings: OperationsSettings = {
   RetryTimes: 0,
@@ -65,6 +133,19 @@ const defaultOperationsSettings: OperationsSettings = {
   'perf_metrics_setting.flush_interval': 5,
   'perf_metrics_setting.bucket_time': 'hour',
   'perf_metrics_setting.retention_days': 0,
+  HealthConfig: '',
+  CooldownConfig: '',
+  'surprise_day_setting.enabled': false,
+  'surprise_day_setting.visibility': 'all',
+  'surprise_day_setting.top1_refund_percent': 50,
+  'surprise_day_setting.top2_refund_percent': 35,
+  'surprise_day_setting.top3_refund_percent': 20,
+  'surprise_day_setting.lucky_draw_count': 3,
+  'surprise_day_setting.lucky_draw_quota': 2500000,
+  'surprise_day_setting.settlement_hour': 21,
+  'surprise_day_setting.settlement_minute': 0,
+  'surprise_day_setting.timezone': 'Asia/Shanghai',
+  'surprise_day_setting.exclude_user_ids': '',
 }
 
 export function OperationsSettings() {
@@ -96,6 +177,9 @@ export function OperationsSettings() {
     | 'logs'
     | 'performance'
     | 'update-checker'
+    | 'concurrency'
+    | 'time-dynamic-ratio'
+    | 'surprise-day'
   const sectionContent = getOperationsSectionContent(
     activeSection,
     settings,

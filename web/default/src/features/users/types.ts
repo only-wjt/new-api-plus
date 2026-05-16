@@ -57,6 +57,8 @@ export const userSchema = z.object({
   last_login_at: z.number().optional(),
   DeletedAt: z.any().nullable().optional(),
   remark: z.string().optional(),
+  max_concurrent: z.number().optional(),
+  is_paid: z.boolean().optional(),
 })
 export type User = z.infer<typeof userSchema>
 
@@ -104,6 +106,8 @@ export interface UserFormData {
   quota?: number // Only used when updating user
   group?: string // Only used when updating user
   remark?: string // Only used when updating user
+  max_concurrent?: number // Only used when updating user
+  is_paid?: boolean // Only used when updating user
 }
 
 export type ManageUserAction =

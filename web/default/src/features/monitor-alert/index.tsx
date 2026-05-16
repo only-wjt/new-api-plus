@@ -55,7 +55,7 @@ import {
   getOptionValue,
   useSystemOptions,
 } from '@/features/system-settings/hooks/use-system-options'
-import { MonitorAlertSection } from '@/features/system-settings/operation/monitor-alert-section'
+import { MonitorAlertSection } from '@/features/system-settings/operations/monitor-alert-section'
 
 const PERIOD_OPTIONS = [
   { value: '1h', labelKey: 'Last 1 hour' },
@@ -1087,7 +1087,7 @@ function Toolbar(props: {
   const { t } = useTranslation()
   return (
     <div className='flex flex-wrap items-center gap-2'>
-      <Select value={props.period} onValueChange={(value) => props.onPeriodChange(value as Period)}>
+      <Select value={props.period} onValueChange={(value) => { if (value !== null) props.onPeriodChange(value as Period) }}>
         <SelectTrigger className='w-36'><SelectValue /></SelectTrigger>
         <SelectContent>
           {PERIOD_OPTIONS.map((item) => (
