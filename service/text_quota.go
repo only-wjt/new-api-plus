@@ -340,6 +340,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	}
 
 	adminRejectReason := common.GetContextKeyString(ctx, constant.ContextKeyAdminRejectReason)
+	forbiddenHit, hasForbiddenHit := common.GetContextKeyType[model.ForbiddenLogHit](ctx, constant.ContextKeyForbiddenWordHit)
 	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
 	settlementDecision := decideTextSettlement(relayInfo, originUsage, summary)
 
@@ -420,6 +421,23 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	}
 	if adminRejectReason != "" {
 		other["reject_reason"] = adminRejectReason
+	}
+	if hasForbiddenHit {
+		// 普通命中：把违禁词信息合并到消耗日志详情和 other 中，避免再写独立的违禁日志。
+		other["forbidden_hit"] = map[string]interface{}{
+			"rule_id":      forbiddenHit.RuleId,
+			"rule_name":    forbiddenHit.RuleName,
+			"match_type":   forbiddenHit.MatchType,
+			"severity":     forbiddenHit.Severity,
+			"matched_text": forbiddenHit.MatchedText,
+			"hit_action":   "logged",
+		}
+		hitNote := fmt.Sprintf("命中违禁词规则：%s，关键字：%s", forbiddenHit.RuleName, forbiddenHit.MatchedText)
+		if logContent == "" {
+			logContent = hitNote
+		} else {
+			logContent = hitNote + "; " + logContent
+		}
 	}
 	if summary.ImageTokens != 0 {
 		other["image"] = true

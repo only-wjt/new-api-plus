@@ -46,6 +46,7 @@ import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_auth
 import { Route as AuthenticatedMonitorAlertIndexRouteImport } from './routes/_authenticated/monitor-alert/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
+import { Route as AuthenticatedForbiddenWordsIndexRouteImport } from './routes/_authenticated/forbidden-words/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
 import { Route as AuthenticatedChannelHealthIndexRouteImport } from './routes/_authenticated/channel-health/index'
@@ -263,6 +264,12 @@ const AuthenticatedKeysIndexRoute = AuthenticatedKeysIndexRouteImport.update({
   path: '/keys/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedForbiddenWordsIndexRoute =
+  AuthenticatedForbiddenWordsIndexRouteImport.update({
+    id: '/forbidden-words/',
+    path: '/forbidden-words/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardIndexRoute =
   AuthenticatedDashboardIndexRouteImport.update({
     id: '/dashboard/',
@@ -433,6 +440,7 @@ export interface FileRoutesByFullPath {
   '/channel-health/': typeof AuthenticatedChannelHealthIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/forbidden-words/': typeof AuthenticatedForbiddenWordsIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
   '/monitor-alert/': typeof AuthenticatedMonitorAlertIndexRoute
@@ -492,6 +500,7 @@ export interface FileRoutesByTo {
   '/channel-health': typeof AuthenticatedChannelHealthIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
+  '/forbidden-words': typeof AuthenticatedForbiddenWordsIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
   '/monitor-alert': typeof AuthenticatedMonitorAlertIndexRoute
@@ -555,6 +564,7 @@ export interface FileRoutesById {
   '/_authenticated/channel-health/': typeof AuthenticatedChannelHealthIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/_authenticated/forbidden-words/': typeof AuthenticatedForbiddenWordsIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
   '/_authenticated/monitor-alert/': typeof AuthenticatedMonitorAlertIndexRoute
@@ -617,6 +627,7 @@ export interface FileRouteTypes {
     | '/channel-health/'
     | '/channels/'
     | '/dashboard/'
+    | '/forbidden-words/'
     | '/keys/'
     | '/models/'
     | '/monitor-alert/'
@@ -676,6 +687,7 @@ export interface FileRouteTypes {
     | '/channel-health'
     | '/channels'
     | '/dashboard'
+    | '/forbidden-words'
     | '/keys'
     | '/models'
     | '/monitor-alert'
@@ -738,6 +750,7 @@ export interface FileRouteTypes {
     | '/_authenticated/channel-health/'
     | '/_authenticated/channels/'
     | '/_authenticated/dashboard/'
+    | '/_authenticated/forbidden-words/'
     | '/_authenticated/keys/'
     | '/_authenticated/models/'
     | '/_authenticated/monitor-alert/'
@@ -1048,6 +1061,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedKeysIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/forbidden-words/': {
+      id: '/_authenticated/forbidden-words/'
+      path: '/forbidden-words'
+      fullPath: '/forbidden-words/'
+      preLoaderRoute: typeof AuthenticatedForbiddenWordsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard/': {
       id: '/_authenticated/dashboard/'
       path: '/dashboard'
@@ -1304,6 +1324,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChannelHealthIndexRoute: typeof AuthenticatedChannelHealthIndexRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
+  AuthenticatedForbiddenWordsIndexRoute: typeof AuthenticatedForbiddenWordsIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
   AuthenticatedMonitorAlertIndexRoute: typeof AuthenticatedMonitorAlertIndexRoute
@@ -1328,6 +1349,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChannelHealthIndexRoute: AuthenticatedChannelHealthIndexRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
+  AuthenticatedForbiddenWordsIndexRoute: AuthenticatedForbiddenWordsIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
   AuthenticatedMonitorAlertIndexRoute: AuthenticatedMonitorAlertIndexRoute,

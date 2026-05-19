@@ -48,12 +48,16 @@ import { CompactDateTimeRangePicker } from './compact-date-time-range-picker'
 import { useUsageLogsContext } from './usage-logs-provider'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')
-const logTypeValues = ['0', '1', '2', '3', '4', '5', '6'] as const
+const logTypeValues = LOG_TYPES.map((type) => String(type.value))
 
-type LogTypeValue = (typeof logTypeValues)[number]
+type LogTypeValue = (typeof LOG_TYPES)[number]['value'] extends infer Value
+  ? Value extends number
+    ? `${Value}`
+    : never
+  : never
 
 function isLogTypeValue(value: string): value is LogTypeValue {
-  return (logTypeValues as readonly string[]).includes(value)
+  return logTypeValues.includes(value)
 }
 
 interface CommonLogsFilterBarProps<TData> {
@@ -97,7 +101,7 @@ export function CommonLogsFilterBar<TData>(
 
     const typeArr = searchParams.type
     if (Array.isArray(typeArr) && typeArr.length === 1) {
-      setLogType(typeArr[0])
+      setLogType(isLogTypeValue(typeArr[0]) ? typeArr[0] : '')
     }
   }, [
     searchParams.startTime,

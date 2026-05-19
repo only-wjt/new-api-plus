@@ -243,11 +243,11 @@ func InitLogDB() (err error) {
 		if err != nil {
 			return err
 		}
-		
+
 		if err := addMonitorAlertIndexes(); err != nil {
 			common.SysLog("addMonitorAlertIndexes failed: " + err.Error())
 		}
-		
+
 		return nil
 	} else {
 		common.FatalLog(err)
@@ -270,6 +270,7 @@ func migrateDB() error {
 		&PasskeyCredential{},
 		&Option{},
 		&Redemption{},
+		&ForbiddenWordRule{},
 		&Ability{},
 		&Log{},
 		&Midjourney{},
@@ -326,6 +327,7 @@ func migrateDBFast() error {
 		{&PasskeyCredential{}, "PasskeyCredential"},
 		{&Option{}, "Option"},
 		{&Redemption{}, "Redemption"},
+		{&ForbiddenWordRule{}, "ForbiddenWordRule"},
 		{&Ability{}, "Ability"},
 		{&Log{}, "Log"},
 		{&Midjourney{}, "Midjourney"},

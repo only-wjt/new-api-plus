@@ -50,6 +50,7 @@ export const DEFAULT_ADMIN_CONFIG = {
     models: true,
     deployment: true,
     redemption: true,
+    'forbidden-words': true,
     user: true,
     subscription: true,
     'monitor-alert': true,

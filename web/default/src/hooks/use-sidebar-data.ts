@@ -35,6 +35,7 @@ import {
   ListTodo,
   Settings,
   HeartPulse,
+  ShieldAlert,
   SlidersHorizontal,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -98,6 +99,8 @@ export function useSidebarData(): SidebarData {
           {
             title: t('Usage Logs'),
             url: '/usage-logs/common',
+            activeUrls: ['/usage-logs/forbidden'],
+            configUrls: ['/usage-logs/common', '/usage-logs/forbidden'],
             icon: FileText,
           },
           {
@@ -158,6 +161,11 @@ export function useSidebarData(): SidebarData {
             title: t('Redemption Codes'),
             url: '/redemption-codes',
             icon: Ticket,
+          },
+          {
+            title: t('Forbidden Words'),
+            url: '/forbidden-words',
+            icon: ShieldAlert,
           },
           {
             title: t('Subscription Management'),

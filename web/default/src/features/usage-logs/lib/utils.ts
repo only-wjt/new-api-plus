@@ -254,11 +254,14 @@ export async function fetchLogsByCategory(
   const { logCategory, isAdmin, page, pageSize, searchParams, columnFilters } =
     config
 
-  if (logCategory === 'common') {
+  if (logCategory === 'common' || logCategory === 'forbidden') {
     const params = buildApiParams({
       page,
       pageSize,
-      searchParams,
+      searchParams:
+        logCategory === 'forbidden'
+          ? { ...searchParams, type: ['7'] }
+          : searchParams,
       columnFilters,
       isAdmin,
     })

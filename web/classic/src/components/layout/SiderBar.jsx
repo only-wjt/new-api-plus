@@ -42,6 +42,7 @@ const routerMap = {
   midjourney: '/console/midjourney',
   setting: '/console/setting',
   'monitor-alert': '/console/monitor-alert',
+  'forbidden-words': '/console/forbidden-words',
   about: '/about',
   detail: '/console',
   pricing: '/pricing',
@@ -170,6 +171,12 @@ const SiderBar = ({ onNavigate = () => {} }) => {
         text: t('模型部署'),
         itemKey: 'deployment',
         to: '/deployment',
+        className: isAdmin() ? '' : 'tableHiddle',
+      },
+      {
+        text: t('违禁词清单'),
+        itemKey: 'forbidden-words',
+        to: '/forbidden-words',
         className: isAdmin() ? '' : 'tableHiddle',
       },
       {

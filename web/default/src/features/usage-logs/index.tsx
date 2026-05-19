@@ -47,6 +47,10 @@ const SECTION_META: Record<
     titleKey: 'Common Logs',
     descriptionKey: 'View and manage your API usage logs',
   },
+  forbidden: {
+    titleKey: 'Forbidden Logs',
+    descriptionKey: 'View requests blocked by forbidden word rules',
+  },
   drawing: {
     titleKey: 'Drawing Logs',
     descriptionKey: 'View and manage your drawing logs',

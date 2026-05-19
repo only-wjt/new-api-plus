@@ -406,6 +406,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const typeConfig = getLogTypeConfig(props.log.type)
 
   const isViolation = isViolationFeeLog(other)
+  const isForbidden = props.log.type === 7
   const isRefund = props.log.type === 6
   const isConsume = props.log.type === 2
   const isTopup = props.log.type === 1
@@ -655,6 +656,35 @@ export function DetailsDialog(props: DetailsDialogProps) {
                     </div>
                   </div>
                 </div>
+              </DetailSection>
+            )}
+
+            {/* Forbidden word hit info */}
+            {isForbidden && other && (
+              <DetailSection
+                icon={<AlertTriangle className='size-3.5' aria-hidden='true' />}
+                label={t('Forbidden Word Hit')}
+                variant='danger'
+              >
+                {other.rule_name && (
+                  <DetailRow label={t('Matched Rule')} value={other.rule_name} />
+                )}
+                {other.matched_text && (
+                  <DetailRow
+                    label={t('Matched Keyword')}
+                    value={other.matched_text}
+                    mono
+                  />
+                )}
+                {other.severity && (
+                  <DetailRow label={t('Severity')} value={t(other.severity)} />
+                )}
+                {other.hit_action && (
+                  <DetailRow
+                    label={t('Action')}
+                    value={other.hit_action === 'blocked' ? t('Blocked') : t('Logged')}
+                  />
+                )}
               </DetailSection>
             )}
 
