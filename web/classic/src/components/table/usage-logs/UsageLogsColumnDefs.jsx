@@ -95,6 +95,13 @@ function buildChannelAffinityTooltip (affinity, t) {
 }
 
 // Render functions
+function isDisplayableLogType (type) {
+  return [0, 2, 5, 6, 7].includes(Number(type));
+}
+
+function isTimedLogType (type) {
+  return [2, 5, 7].includes(Number(type));
+}
 function renderType (type, t) {
   switch (type) {
     case 1:
@@ -131,6 +138,12 @@ function renderType (type, t) {
       return (
         <Tag color='teal' shape='circle'>
           {t('退款')}
+        </Tag>
+      );
+    case 7:
+      return (
+        <Tag color='red' shape='circle'>
+          {t('违禁')}
         </Tag>
       );
     default:
@@ -414,7 +427,10 @@ function renderCompactDetailSummary (summarySegments) {
             marginTop: index === 0 ? 0 : 2,
             whiteSpace: 'nowrap',
             overflow: 'hidden',
-            textOverflow: 'ellipsis',
+            color:
+              segment.tone === 'danger'
+                ? 'var(--semi-color-danger)'
+                : undefined,
           }}
         >
           {segment.text}
@@ -487,6 +503,13 @@ function getUsageLogDetailSummary (record, text, billingDisplayMode, t) {
     });
   }
 
+  if (other?.forbidden_hit?.rule_name) {
+    baseSegments.push({
+      tone: 'danger',
+      text: `${t('违禁词命中')}：${other.forbidden_hit.rule_name}`,
+    });
+  }
+
   return {
     segments: baseSegments,
   };
@@ -536,11 +559,11 @@ export const getLogsColumns = ({
           }
         }
 
-        return isAdminUser &&
-          (record.type === 0 ||
-            record.type === 2 ||
-            record.type === 5 ||
-            record.type === 6) ? (
+        if (!isAdminUser || !isDisplayableLogType(record.type) || !record.channel) {
+          return null;
+        }
+
+        return (
           <Space>
             <span style={{ position: 'relative', display: 'inline-block' }}>
               <Tooltip content={record.channel_name || t('未知渠道')}>
@@ -598,7 +621,7 @@ export const getLogsColumns = ({
               </Tag>
             )}
           </Space>
-        ) : null;
+        );
       },
     },
     {
@@ -631,10 +654,7 @@ export const getLogsColumns = ({
       title: t('令牌'),
       dataIndex: 'token_name',
       render: (text, record, index) => {
-        return record.type === 0 ||
-          record.type === 2 ||
-          record.type === 5 ||
-          record.type === 6 ? (
+        return isDisplayableLogType(record.type) ? (
           <div>
             <Tag
               color='grey'
@@ -658,10 +678,7 @@ export const getLogsColumns = ({
       dataIndex: 'group',
       render: (text, record, index) => {
         if (
-          record.type === 0 ||
-          record.type === 2 ||
-          record.type === 5 ||
-          record.type === 6
+          isDisplayableLogType(record.type)
         ) {
           if (record.group) {
             return <>{renderGroup(record.group)}</>;
@@ -702,10 +719,7 @@ export const getLogsColumns = ({
       title: t('模型'),
       dataIndex: 'model_name',
       render: (text, record, index) => {
-        return record.type === 0 ||
-          record.type === 2 ||
-          record.type === 5 ||
-          record.type === 6 ? (
+        return isDisplayableLogType(record.type) ? (
           <>{renderModelName(record, copyText, t)}</>
         ) : (
           <></>
@@ -717,7 +731,7 @@ export const getLogsColumns = ({
       title: t('用时/首字'),
       dataIndex: 'use_time',
       render: (text, record, index) => {
-        if (!(record.type === 2 || record.type === 5)) {
+        if (!isTimedLogType(record.type)) {
           return <></>;
         }
         if (record.is_stream) {
@@ -772,10 +786,7 @@ export const getLogsColumns = ({
           cacheText = `${t('缓存写')} ${formatTokenCount(cacheSummary.cacheWriteTokens)}`;
         }
 
-        return record.type === 0 ||
-          record.type === 2 ||
-          record.type === 5 ||
-          record.type === 6 ? (
+        return isDisplayableLogType(record.type) ? (
           <div
             style={{
               display: 'inline-flex',
@@ -809,10 +820,7 @@ export const getLogsColumns = ({
       dataIndex: 'completion_tokens',
       render: (text, record, index) => {
         return parseInt(text) > 0 &&
-          (record.type === 0 ||
-            record.type === 2 ||
-            record.type === 5 ||
-            record.type === 6) ? (
+          (isDisplayableLogType(record.type)) ? (
           <>{<span> {text} </span>}</>
         ) : (
           <></>
@@ -826,10 +834,7 @@ export const getLogsColumns = ({
       render: (text, record, index) => {
         if (
           !(
-            record.type === 0 ||
-            record.type === 2 ||
-            record.type === 5 ||
-            record.type === 6
+            isDisplayableLogType(record.type)
           )
         ) {
           return <></>;
@@ -866,6 +871,7 @@ export const getLogsColumns = ({
         const showIp =
           (record.type === 2 ||
             record.type === 5 ||
+            record.type === 7 ||
             (isAdminUser && record.type === 1)) &&
           text;
         return showIp ? (
@@ -892,7 +898,7 @@ export const getLogsColumns = ({
       title: t('重试'),
       dataIndex: 'retry',
       render: (text, record, index) => {
-        if (!(record.type === 2 || record.type === 5)) {
+        if (!isTimedLogType(record.type)) {
           return <></>;
         }
         let content = t('渠道') + `：${record.channel}`;

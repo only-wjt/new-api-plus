@@ -159,6 +159,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   }, [pageCount, ensurePageInRange])
 
   const isCommon = logCategory === 'common'
+  const isForbidden = logCategory === 'forbidden'
 
   return (
     <DataTablePage
@@ -174,7 +175,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       tableClassName='max-h-[calc(100dvh-13rem)] overflow-auto sm:max-h-[calc(100dvh-14rem)]'
       tableHeaderClassName='bg-muted/30 sticky top-0 z-10'
       toolbar={
-        isCommon ? (
+        isCommon || isForbidden ? (
           <CommonLogsFilterBar table={table} />
         ) : (
           <TaskLogsFilterBar table={table} logCategory={logCategory} />
@@ -190,7 +191,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
         return (
           <TableRow key={row.id} className={cn('transition-colors', tintClass)}>
             {row.getVisibleCells().map((cell) => (
-              <TableCell key={cell.id} className={isCommon ? 'py-2' : 'py-3.5'}>
+              <TableCell key={cell.id} className={isCommon || isForbidden ? 'py-2' : 'py-3.5'}>
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
               </TableCell>
             ))}

@@ -383,11 +383,13 @@ export const useLogsData = () => {
       let other = getLogOther(logs[i].other);
       let expandDataLocal = [];
 
-      if (isAdminUser && (logs[i].type === 0 || logs[i].type === 2 || logs[i].type === 6)) {
-        expandDataLocal.push({
-          key: t('渠道信息'),
-          value: `${logs[i].channel} - ${logs[i].channel_name || '[未知]'}`,
-        });
+      if (isAdminUser && (logs[i].type === 0 || logs[i].type === 2 || logs[i].type === 6 || logs[i].type === 7)) {
+        if (logs[i].channel) {
+          expandDataLocal.push({
+            key: t('渠道信息'),
+            value: `${logs[i].channel} - ${logs[i].channel_name || '[未知]'}`,
+          });
+        }
       }
       if (logs[i].request_id) {
         expandDataLocal.push({
@@ -425,6 +427,35 @@ export const useLogsData = () => {
           value: other.cache_creation_tokens,
         });
       }
+      if (logs[i].type === 7) {
+        const ruleName = other?.rule_name || other?.forbidden_hit?.rule_name;
+        const matchedText = other?.matched_text || other?.forbidden_hit?.matched_text;
+        const severity = other?.severity || other?.forbidden_hit?.severity;
+        if (ruleName) {
+          expandDataLocal.push({
+            key: t('违禁词命中'),
+            value: `${ruleName}${matchedText ? `：${matchedText}` : ''}`,
+          });
+        }
+        if (severity) {
+          expandDataLocal.push({
+            key: t('严重程度'),
+            value: severity,
+          });
+        }
+        if (logs[i]?.content) {
+          expandDataLocal.push({
+            key: t('日志详情'),
+            value: logs[i].content,
+          });
+        }
+        if (isAdminUser && other?.reject_reason) {
+          expandDataLocal.push({
+            key: t('拦截原因'),
+            value: other.reject_reason,
+          });
+        }
+      }
       if (logs[i].type === 2) {
         if (other?.billing_mode !== 'tiered_expr') {
           let logDetailValue = other?.claude
@@ -443,6 +474,12 @@ export const useLogsData = () => {
           expandDataLocal.push({
             key: t('其他详情'),
             value: logs[i].content,
+          });
+        }
+        if (other?.forbidden_hit?.rule_name) {
+          expandDataLocal.push({
+            key: t('违禁词命中'),
+            value: `${other.forbidden_hit.rule_name}${other.forbidden_hit.matched_text ? `：${other.forbidden_hit.matched_text}` : ''}`,
           });
         }
         if (isAdminUser && other?.reject_reason) {

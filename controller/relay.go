@@ -123,11 +123,12 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		return
 	}
 
+	needForbiddenWordCheck := service.HasEnabledForbiddenWordRules()
 	needSensitiveCheck := setting.ShouldCheckPromptSensitive()
 	needCountToken := constant.CountToken
-	// Avoid building huge CombineText (strings.Join) when token counting and sensitive check are both disabled.
+	// Avoid building huge CombineText (strings.Join) when token counting and all content checks are disabled.
 	var meta *types.TokenCountMeta
-	if needSensitiveCheck || needCountToken {
+	if needSensitiveCheck || needForbiddenWordCheck || needCountToken {
 		meta = request.GetTokenCountMeta()
 	} else {
 		meta = fastTokenCountMetaForPricing(request)
@@ -139,6 +140,63 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			logger.LogWarn(c, fmt.Sprintf("user sensitive words detected: %s", strings.Join(words, ", ")))
 			newAPIError = types.NewError(err, types.ErrorCodeSensitiveWordsDetected)
 			return
+		}
+	}
+
+	if meta != nil {
+		if hit, ok := service.DetectForbiddenText(meta.CombineText); ok {
+			logger.LogWarn(c, fmt.Sprintf("forbidden word rule detected: %s", hit.RuleName))
+			if hit.Severity == model.ForbiddenWordSeveritySevere {
+				// 严重命中：拦截请求，记录独立的违禁日志，并异步发送 Server 酱告警。
+				promptTokens := relayInfo.GetEstimatePromptTokens()
+				// 通道选择发生在违禁词检查之后，此时 ChannelMeta 可能尚未初始化。
+				channelId := common.GetContextKeyInt(c, constant.ContextKeyChannelId)
+				if channelId == 0 && relayInfo.ChannelMeta != nil {
+					channelId = relayInfo.ChannelId
+				}
+				model.RecordForbiddenLog(c, model.RecordForbiddenLogParams{
+					UserId:       relayInfo.UserId,
+					TokenId:      relayInfo.TokenId,
+					TokenName:    c.GetString("token_name"),
+					ModelName:    relayInfo.OriginModelName,
+					Group:        relayInfo.TokenGroup,
+					RequestId:    relayInfo.RequestId,
+					ChannelId:    channelId,
+					PromptTokens: promptTokens,
+					UseTime:      int(time.Since(relayInfo.StartTime).Seconds()),
+					IsStream:     relayInfo.IsStream,
+					ForbiddenHit: model.ForbiddenLogHit{
+						RuleId:      hit.RuleId,
+						RuleName:    hit.RuleName,
+						MatchType:   hit.MatchType,
+						Severity:    hit.Severity,
+						MatchedText: hit.MatchedText,
+					},
+				})
+				requestId := relayInfo.RequestId
+				tokenName := c.GetString("token_name")
+				userEmail := relayInfo.UserEmail
+				userId := relayInfo.UserId
+				ruleName := hit.RuleName
+				severity := hit.Severity
+				modelName := relayInfo.OriginModelName
+				alertTime := time.Now().Format("2006-01-02 15:04:05")
+				gopool.Go(func() {
+					if err := service.SendForbiddenWordAlert("严重违禁词命中告警", fmt.Sprintf("**Request ID**: %s\n**Token**: %s\n**User**: %s / ID: %d\n**Time**: %s\n**Rule**: %s\n**Severity**: %s\n**Model**: %s", requestId, tokenName, userEmail, userId, alertTime, ruleName, severity, modelName)); err != nil {
+						common.SysError("failed to send forbidden word alert: " + err.Error())
+					}
+				})
+				newAPIError = types.NewError(errors.New("请求内容命中违禁词规则，已根据平台安全策略拒绝处理。请修改请求内容后重试。"), types.ErrorCodeSensitiveWordsDetected, types.ErrOptionWithSkipRetry(), types.ErrOptionWithStatusCode(http.StatusForbidden))
+				return
+			}
+			// 普通命中：不写独立违禁日志，仅塞进 context，由后续消耗日志合并展示。
+			common.SetContextKey(c, constant.ContextKeyForbiddenWordHit, model.ForbiddenLogHit{
+				RuleId:      hit.RuleId,
+				RuleName:    hit.RuleName,
+				MatchType:   hit.MatchType,
+				Severity:    hit.Severity,
+				MatchedText: hit.MatchedText,
+			})
 		}
 	}
 
@@ -444,6 +502,17 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		}
 		service.AppendChannelAffinityAdminInfo(c, adminInfo)
 		other["admin_info"] = adminInfo
+		if hit, ok := common.GetContextKeyType[model.ForbiddenLogHit](c, constant.ContextKeyForbiddenWordHit); ok {
+			// 普通违禁词命中：把信息也写到错误日志的 other 里，便于排查。
+			other["forbidden_hit"] = map[string]interface{}{
+				"rule_id":      hit.RuleId,
+				"rule_name":    hit.RuleName,
+				"match_type":   hit.MatchType,
+				"severity":     hit.Severity,
+				"matched_text": hit.MatchedText,
+				"hit_action":   "logged",
+			}
+		}
 		startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
 		if startTime.IsZero() {
 			startTime = time.Now()

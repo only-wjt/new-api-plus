@@ -39,7 +39,7 @@ export function useColumnsByCategory(
   const taskColumns = useTaskLogsColumns(isAdmin)
 
   switch (logCategory) {
-    case 'common':
+    case 'forbidden':
       return commonColumns
     case 'drawing':
       return drawingColumns

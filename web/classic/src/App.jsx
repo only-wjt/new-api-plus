@@ -26,6 +26,7 @@ import RegisterForm from './components/auth/RegisterForm';
 import LoginForm from './components/auth/LoginForm';
 import NotFound from './pages/NotFound';
 import Forbidden from './pages/Forbidden';
+import ForbiddenWords from './pages/ForbiddenWords';
 import Setting from './pages/Setting';
 import { StatusContext } from './context/Status';
 
@@ -121,6 +122,14 @@ function App() {
           element={
             <AdminRoute>
               <ModelDeploymentPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path='/console/forbidden-words'
+          element={
+            <AdminRoute>
+              <ForbiddenWords />
             </AdminRoute>
           }
         />

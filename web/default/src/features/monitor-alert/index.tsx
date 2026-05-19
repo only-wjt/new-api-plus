@@ -854,7 +854,7 @@ function ChannelDetailDialog(props: {
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className='max-w-3xl'>
+      <DialogContent className='!w-[min(96vw,1200px)] !max-w-none max-h-[85vh] overflow-hidden'>
         <DialogHeader>
           <DialogTitle>
             {detail?.channel?.name || t('Channel details')}
@@ -870,7 +870,7 @@ function ChannelDetailDialog(props: {
         ) : !detail ? (
           <EmptyState title={t('No data')} />
         ) : (
-          <div className='space-y-4'>
+          <div className='max-h-[calc(85vh-8rem)] space-y-4 overflow-y-auto pr-1'>
             <div className='flex flex-wrap gap-2'>
               <Badge variant={healthVariant(detail.channel.health_score)}>
                 {t('Health')}: {detail.channel.health_score}
@@ -909,25 +909,25 @@ function ChannelDetailDialog(props: {
             {detail.recent_errors && detail.recent_errors.length > 0 ? (
               <div className='space-y-2'>
                 <div className='text-sm font-medium'>{t('Recent error logs')}</div>
-                <div className='max-h-80 overflow-auto rounded-md border'>
+                <div className='max-h-[55vh] overflow-auto rounded-md border'>
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className='w-40'>{t('Time')}</TableHead>
-                        <TableHead className='w-40'>{t('Model')}</TableHead>
-                        <TableHead>{t('Content')}</TableHead>
+                        <TableHead className='min-w-44'>{t('Time')}</TableHead>
+                        <TableHead className='min-w-48'>{t('Model')}</TableHead>
+                        <TableHead className='min-w-[520px]'>{t('Content')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {detail.recent_errors.map((log) => (
                         <TableRow key={log.id}>
-                          <TableCell>
+                          <TableCell className='whitespace-nowrap'>
                             {log.created_at
                               ? new Date(log.created_at * 1000).toLocaleString()
                               : '-'}
                           </TableCell>
-                          <TableCell>{log.model_name || '-'}</TableCell>
-                          <TableCell className='text-destructive whitespace-normal break-all'>
+                          <TableCell className='whitespace-nowrap'>{log.model_name || '-'}</TableCell>
+                          <TableCell className='text-destructive whitespace-pre-wrap break-words'>
                             {log.content || '-'}
                           </TableCell>
                         </TableRow>

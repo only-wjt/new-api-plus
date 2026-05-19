@@ -250,6 +250,13 @@ function buildDetailSegments(
     })
   }
 
+  if (other.forbidden_hit?.rule_name) {
+    segments.push({
+      text: `${t('Forbidden Word Hit')}: ${other.forbidden_hit.rule_name}`,
+      danger: true,
+    })
+  }
+
   return segments
 }
 
@@ -302,6 +309,13 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
           const log = row.original
 
           if (!isDisplayableLogType(log.type)) return null
+
+          // 违禁词等场景请求被拦在通道选择之前，channel 为 0 没有意义，显示占位符
+          if (!log.channel) {
+            return (
+              <span className='text-muted-foreground/40 text-xs'>—</span>
+            )
+          }
 
           const other = parseLogOther(log.other)
           const affinity = other?.admin_info?.channel_affinity
@@ -767,7 +781,14 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
                 >
                   {primary.text}
                   {hasMore && (
-                    <span className='text-muted-foreground/40 ml-0.5'>
+                    <span
+                      className={cn(
+                        'ml-0.5',
+                        segments.some((segment) => segment.danger)
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-muted-foreground/40'
+                      )}
+                    >
                       +{segments.length - 1}
                     </span>
                   )}

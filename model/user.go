@@ -52,7 +52,7 @@ type User struct {
 	Remark           string         `json:"remark,omitempty" gorm:"type:varchar(255)" validate:"max=255"`
 	StripeCustomer   string         `json:"stripe_customer" gorm:"type:varchar(64);column:stripe_customer;index"`
 	MaxConcurrent    int            `json:"max_concurrent" gorm:"type:int;default:0;column:max_concurrent" validate:"min=0,max=10000"` // 用户并发上限，0=使用全局默认，>=1=独立设置
-	IsPaid           bool           `json:"is_paid" gorm:"default:false;column:is_paid"`                    // 是否为付费用户
+	IsPaid           bool           `json:"is_paid" gorm:"default:false;column:is_paid"`                                               // 是否为付费用户
 	CreatedAt        int64          `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	LastLoginAt      int64          `json:"last_login_at" gorm:"default:0;column:last_login_at"`
 }
@@ -970,7 +970,9 @@ func DeltaUpdateUserQuota(id int, delta int) (err error) {
 //}
 
 func GetRootUser() (user *User) {
-	DB.Where("role = ?", common.RoleRootUser).First(&user)
+	if err := DB.Where("role = ?", common.RoleRootUser).First(&user).Error; err != nil {
+		return nil
+	}
 	return user
 }
 

@@ -17,24 +17,24 @@ import (
 )
 
 type Log struct {
-	Id               int    `json:"id" gorm:"index:idx_created_at_id,priority:1;index:idx_user_id_id,priority:2"`
-	UserId           int    `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1"`
-	CreatedAt        int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:2;index:idx_created_at_type"`
-	Type             int    `json:"type" gorm:"index:idx_created_at_type"`
-	Content          string `json:"content"`
-	Username         string `json:"username" gorm:"index;index:index_username_model_name,priority:2;default:''"`
-	TokenName        string `json:"token_name" gorm:"index;default:''"`
-	ModelName        string `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
-	Quota            int    `json:"quota" gorm:"default:0"`
-	PromptTokens     int    `json:"prompt_tokens" gorm:"default:0"`
-	CompletionTokens int    `json:"completion_tokens" gorm:"default:0"`
-	UseTime          int    `json:"use_time" gorm:"default:0"`
-	IsStream         bool   `json:"is_stream"`
-	ChannelId        int    `json:"channel" gorm:"index"`
-	ChannelName      string `json:"channel_name" gorm:"->"`
-	TokenId          int    `json:"token_id" gorm:"default:0;index"`
-	Group            string `json:"group" gorm:"index"`
-	Ip               string `json:"ip" gorm:"index;default:''"`
+	Id                int    `json:"id" gorm:"index:idx_created_at_id,priority:1;index:idx_user_id_id,priority:2"`
+	UserId            int    `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1"`
+	CreatedAt         int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:2;index:idx_created_at_type"`
+	Type              int    `json:"type" gorm:"index:idx_created_at_type"`
+	Content           string `json:"content"`
+	Username          string `json:"username" gorm:"index;index:index_username_model_name,priority:2;default:''"`
+	TokenName         string `json:"token_name" gorm:"index;default:''"`
+	ModelName         string `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
+	Quota             int    `json:"quota" gorm:"default:0"`
+	PromptTokens      int    `json:"prompt_tokens" gorm:"default:0"`
+	CompletionTokens  int    `json:"completion_tokens" gorm:"default:0"`
+	UseTime           int    `json:"use_time" gorm:"default:0"`
+	IsStream          bool   `json:"is_stream"`
+	ChannelId         int    `json:"channel" gorm:"index"`
+	ChannelName       string `json:"channel_name" gorm:"->"`
+	TokenId           int    `json:"token_id" gorm:"default:0;index"`
+	Group             string `json:"group" gorm:"index"`
+	Ip                string `json:"ip" gorm:"index;default:''"`
 	RequestId         string `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
 	UpstreamRequestId string `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
 	Other             string `json:"other"`
@@ -42,13 +42,14 @@ type Log struct {
 
 // don't use iota, avoid change log type value
 const (
-	LogTypeUnknown = 0
-	LogTypeTopup   = 1
-	LogTypeConsume = 2
-	LogTypeManage  = 3
-	LogTypeSystem  = 4
-	LogTypeError   = 5
-	LogTypeRefund  = 6
+	LogTypeUnknown   = 0
+	LogTypeTopup     = 1
+	LogTypeConsume   = 2
+	LogTypeManage    = 3
+	LogTypeSystem    = 4
+	LogTypeError     = 5
+	LogTypeRefund    = 6
+	LogTypeForbidden = 7
 )
 
 func formatUserLogs(logs []*Log, startIdx int) {
@@ -140,6 +141,81 @@ func RecordTopupLog(userId int, content string, callerIp string, paymentMethod s
 	err := LOG_DB.Create(log).Error
 	if err != nil {
 		common.SysLog("failed to record topup log: " + err.Error())
+	}
+}
+
+type ForbiddenLogHit struct {
+	RuleId      int    `json:"rule_id"`
+	RuleName    string `json:"rule_name"`
+	MatchType   string `json:"match_type"`
+	Severity    string `json:"severity"`
+	MatchedText string `json:"matched_text"`
+}
+
+type RecordForbiddenLogParams struct {
+	UserId       int
+	TokenId      int
+	TokenName    string
+	ModelName    string
+	Group        string
+	RequestId    string
+	ChannelId    int
+	PromptTokens int
+	UseTime      int
+	IsStream     bool
+	ForbiddenHit ForbiddenLogHit
+}
+
+func RecordForbiddenLog(c *gin.Context, params RecordForbiddenLogParams) {
+	if LOG_DB == nil {
+		common.SysLog("failed to record forbidden log: log database is not initialized")
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			common.SysLog(fmt.Sprintf("failed to record forbidden log: panic: %v", r))
+		}
+	}()
+	username := c.GetString("username")
+	if username == "" {
+		username, _ = GetUsernameById(params.UserId, false)
+	}
+	hit := params.ForbiddenHit
+	hitAction := "logged"
+	content := "请求内容命中违禁词规则，已记录"
+	if hit.Severity == ForbiddenWordSeveritySevere {
+		hitAction = "blocked"
+		content = "请求内容命中违禁词规则，已拦截"
+	}
+	other := map[string]interface{}{
+		"rule_id":       hit.RuleId,
+		"rule_name":     hit.RuleName,
+		"match_type":    hit.MatchType,
+		"severity":      hit.Severity,
+		"matched_text":  hit.MatchedText,
+		"hit_action":    hitAction,
+		"reject_reason": fmt.Sprintf("命中违禁词规则：%s，关键字：%s", hit.RuleName, hit.MatchedText),
+	}
+	log := &Log{
+		UserId:       params.UserId,
+		Username:     username,
+		CreatedAt:    common.GetTimestamp(),
+		Type:         LogTypeForbidden,
+		Content:      content,
+		TokenName:    params.TokenName,
+		ModelName:    params.ModelName,
+		Quota:        0,
+		PromptTokens: params.PromptTokens,
+		ChannelId:    params.ChannelId,
+		TokenId:      params.TokenId,
+		UseTime:      params.UseTime,
+		IsStream:     params.IsStream,
+		Group:        params.Group,
+		RequestId:    params.RequestId,
+		Other:        common.MapToJsonStr(other),
+	}
+	if err := LOG_DB.Create(log).Error; err != nil {
+		logger.LogError(c, "failed to record forbidden log: "+err.Error())
 	}
 }
 

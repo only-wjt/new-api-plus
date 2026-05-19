@@ -10,12 +10,13 @@ type Notify struct {
 const ContentValueParam = "{{value}}"
 
 const (
-	NotifyTypeQuotaExceed    = "quota_exceed"
-	NotifyTypeChannelUpdate  = "channel_update"
-	NotifyTypeChannelTest    = "channel_test"
-	NotifyTypeMonitorAlert   = "monitor_alert"
-	NotifyTypeSystemResource = "system_resource"
-	NotifyTypeDailyReport    = "daily_report"
+	NotifyTypeQuotaExceed        = "quota_exceed"
+	NotifyTypeChannelUpdate      = "channel_update"
+	NotifyTypeChannelTest        = "channel_test"
+	NotifyTypeMonitorAlert       = "monitor_alert"
+	NotifyTypeForbiddenWordAlert = "forbidden_word_alert"
+	NotifyTypeSystemResource     = "system_resource"
+	NotifyTypeDailyReport        = "daily_report"
 )
 
 func NewNotify(t string, title string, content string, values []interface{}) Notify {

@@ -333,6 +333,20 @@ func SetApiRouter(router *gin.Engine) {
 			redemptionRoute.DELETE("/invalid", controller.DeleteInvalidRedemption)
 			redemptionRoute.DELETE("/:id", controller.DeleteRedemption)
 		}
+		forbiddenWordsRoute := apiRouter.Group("/forbidden_words")
+		forbiddenWordsRoute.Use(middleware.AdminAuth())
+		{
+			forbiddenWordsRoute.GET("/", controller.GetForbiddenWordRules)
+			forbiddenWordsRoute.GET("/export", controller.ExportForbiddenWordRules)
+			forbiddenWordsRoute.POST("/import", controller.ImportForbiddenWordRules)
+			forbiddenWordsRoute.GET("/:id", controller.GetForbiddenWordRule)
+			forbiddenWordsRoute.POST("/", controller.CreateForbiddenWordRule)
+			forbiddenWordsRoute.PUT("/:id", controller.UpdateForbiddenWordRule)
+			forbiddenWordsRoute.DELETE("/:id", controller.DeleteForbiddenWordRule)
+			forbiddenWordsRoute.PUT("/:id/enable", controller.EnableForbiddenWordRule)
+			forbiddenWordsRoute.PUT("/:id/disable", controller.DisableForbiddenWordRule)
+			forbiddenWordsRoute.POST("/test", controller.TestForbiddenWordRule)
+		}
 		logRoute := apiRouter.Group("/log")
 		logRoute.GET("/", middleware.AdminAuth(), controller.GetAllLogs)
 		logRoute.DELETE("/", middleware.AdminAuth(), controller.DeleteHistoryLogs)

@@ -28,7 +28,7 @@ import type { UsageLog } from './data/schema'
 /**
  * Log category for different log types
  */
-export type LogCategory = 'common' | 'drawing' | 'task'
+export type LogCategory = 'common' | 'forbidden' | 'drawing' | 'task'
 
 // ============================================================================
 // Filter Types
@@ -174,6 +174,13 @@ export interface LogOtherData {
   violation_fee_code?: string
   violation_fee_marker?: string
   fee_quota?: number
+  // Forbidden word hit fields
+  rule_id?: number
+  rule_name?: string
+  match_type?: string
+  severity?: string
+  matched_text?: string
+  hit_action?: string
   // Reject / intercept reason (admin)
   reject_reason?: string
   // Task-related fields (for refund logs, type=6)

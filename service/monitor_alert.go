@@ -110,6 +110,15 @@ func recordAlertHistory(alertType, title, content, status, errMsg string) {
 	}
 }
 
+func SendForbiddenWordAlert(title string, desp string) error {
+	cfg := operation_setting.GetMonitorAlertSetting()
+	if cfg.ServerChanSendKey == "" {
+		common.SysLog("Server酱 SendKey 未配置，跳过严重违禁词告警")
+		return nil
+	}
+	return sendMonitorAlert(cfg.ServerChanSendKey, dto.NotifyTypeForbiddenWordAlert, title, desp)
+}
+
 func SendTestAlert() error {
 	cfg := operation_setting.GetMonitorAlertSetting()
 	if cfg.ServerChanSendKey == "" {
