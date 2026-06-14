@@ -682,7 +682,73 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 {other.hit_action && (
                   <DetailRow
                     label={t('Action')}
-                    value={other.hit_action === 'blocked' ? t('Blocked') : t('Logged')}
+                    value={
+                      other.hit_action === 'blocked'
+                        ? t('Blocked')
+                        : other.hit_action === 'downgraded'
+                          ? t('Downgraded')
+                          : t('Logged')
+                    }
+                  />
+                )}
+              </DetailSection>
+            )}
+
+            {/* Forbidden word hit info nested under other.forbidden_hit (consume/error logs) */}
+            {!isForbidden && other?.forbidden_hit?.rule_name && (
+              <DetailSection
+                icon={<AlertTriangle className='size-3.5' aria-hidden='true' />}
+                label={t('Forbidden Word Hit')}
+                variant={
+                  other.forbidden_hit.hit_action === 'downgraded' ? 'default' : 'danger'
+                }
+              >
+                <DetailRow
+                  label={t('Matched Rule')}
+                  value={other.forbidden_hit.rule_name}
+                />
+                {other.forbidden_hit.matched_text && (
+                  <DetailRow
+                    label={t('Matched Keyword')}
+                    value={other.forbidden_hit.matched_text}
+                    mono
+                  />
+                )}
+                {other.forbidden_hit.severity && (
+                  <DetailRow
+                    label={t('Severity')}
+                    value={t(other.forbidden_hit.severity)}
+                  />
+                )}
+                {other.forbidden_hit.original_severity && (
+                  <DetailRow
+                    label={t('Original Severity')}
+                    value={t(other.forbidden_hit.original_severity)}
+                  />
+                )}
+                {other.forbidden_hit.hit_action && (
+                  <DetailRow
+                    label={t('Action')}
+                    value={
+                      other.forbidden_hit.hit_action === 'blocked'
+                        ? t('Blocked')
+                        : other.forbidden_hit.hit_action === 'downgraded'
+                          ? t('Downgraded')
+                          : t('Logged')
+                    }
+                  />
+                )}
+                {other.forbidden_hit.exempt_rule_name && (
+                  <DetailRow
+                    label={t('Exempt Rule')}
+                    value={other.forbidden_hit.exempt_rule_name}
+                  />
+                )}
+                {other.forbidden_hit.exempt_matched_text && (
+                  <DetailRow
+                    label={t('Exempt Matched Keyword')}
+                    value={other.forbidden_hit.exempt_matched_text}
+                    mono
                   />
                 )}
               </DetailSection>

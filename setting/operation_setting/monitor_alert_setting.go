@@ -38,6 +38,10 @@ type MonitorAlertSetting struct {
 	LowBalanceThreshold float64 `json:"low_balance_threshold"`
 
 	QuotaExhaustedAlertEnabled bool `json:"quota_exhausted_alert_enabled"`
+
+	// ForbiddenWordDowngradeAlertEnabled 启用后，当请求被 severe 规则命中但又被
+	// exempt 规则降级为仅记录时，会发送一条轻量提醒，便于运营复盘豁免规则覆盖范围。
+	ForbiddenWordDowngradeAlertEnabled bool `json:"forbidden_word_downgrade_alert_enabled"`
 }
 
 func (s *MonitorAlertSetting) Validate() error {
@@ -116,6 +120,8 @@ var monitorAlertSetting = MonitorAlertSetting{
 	LowBalanceThreshold: 5.0,
 
 	QuotaExhaustedAlertEnabled: true,
+
+	ForbiddenWordDowngradeAlertEnabled: false,
 }
 
 func init() {

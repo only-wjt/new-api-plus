@@ -424,15 +424,38 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	}
 	if hasForbiddenHit {
 		// 普通命中：把违禁词信息合并到消耗日志详情和 other 中，避免再写独立的违禁日志。
-		other["forbidden_hit"] = map[string]interface{}{
+		hitAction := forbiddenHit.HitAction
+		if hitAction == "" {
+			hitAction = "logged"
+		}
+		hitInfo := map[string]interface{}{
 			"rule_id":      forbiddenHit.RuleId,
 			"rule_name":    forbiddenHit.RuleName,
 			"match_type":   forbiddenHit.MatchType,
 			"severity":     forbiddenHit.Severity,
 			"matched_text": forbiddenHit.MatchedText,
-			"hit_action":   "logged",
+			"hit_action":   hitAction,
 		}
-		hitNote := fmt.Sprintf("命中违禁词规则：%s，关键字：%s", forbiddenHit.RuleName, forbiddenHit.MatchedText)
+		if forbiddenHit.OriginalSeverity != "" {
+			hitInfo["original_severity"] = forbiddenHit.OriginalSeverity
+		}
+		if forbiddenHit.ExemptRuleId != 0 {
+			hitInfo["exempt_rule_id"] = forbiddenHit.ExemptRuleId
+		}
+		if forbiddenHit.ExemptRuleName != "" {
+			hitInfo["exempt_rule_name"] = forbiddenHit.ExemptRuleName
+		}
+		if forbiddenHit.ExemptMatchedText != "" {
+			hitInfo["exempt_matched_text"] = forbiddenHit.ExemptMatchedText
+		}
+		other["forbidden_hit"] = hitInfo
+		var hitNote string
+		if hitAction == "downgraded" {
+			hitNote = fmt.Sprintf("命中违禁词规则：%s，关键字：%s；因豁免规则：%s 已降级为仅记录",
+				forbiddenHit.RuleName, forbiddenHit.MatchedText, forbiddenHit.ExemptRuleName)
+		} else {
+			hitNote = fmt.Sprintf("命中违禁词规则：%s，关键字：%s", forbiddenHit.RuleName, forbiddenHit.MatchedText)
+		}
 		if logContent == "" {
 			logContent = hitNote
 		} else {

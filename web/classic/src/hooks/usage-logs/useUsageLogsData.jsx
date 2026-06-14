@@ -477,10 +477,29 @@ export const useLogsData = () => {
           });
         }
         if (other?.forbidden_hit?.rule_name) {
+          const hit = other.forbidden_hit;
           expandDataLocal.push({
             key: t('违禁词命中'),
-            value: `${other.forbidden_hit.rule_name}${other.forbidden_hit.matched_text ? `：${other.forbidden_hit.matched_text}` : ''}`,
+            value: `${hit.rule_name}${hit.matched_text ? `：${hit.matched_text}` : ''}`,
           });
+          if (hit.hit_action === 'downgraded') {
+            if (hit.original_severity) {
+              expandDataLocal.push({
+                key: t('原始级别'),
+                value: hit.original_severity,
+              });
+            }
+            if (hit.exempt_rule_name) {
+              expandDataLocal.push({
+                key: t('豁免规则'),
+                value: `${hit.exempt_rule_name}${hit.exempt_matched_text ? `：${hit.exempt_matched_text}` : ''}`,
+              });
+            }
+            expandDataLocal.push({
+              key: t('最终处置'),
+              value: t('豁免降级，仅记录'),
+            });
+          }
         }
         if (isAdminUser && other?.reject_reason) {
           expandDataLocal.push({

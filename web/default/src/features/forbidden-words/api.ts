@@ -1,7 +1,8 @@
 import { api } from '@/lib/api'
 
 export type ForbiddenWordMatchType = 'keyword' | 'regex'
-export type ForbiddenWordSeverity = 'normal' | 'severe'
+export type ForbiddenWordSeverity = 'normal' | 'severe' | 'exempt'
+export type ForbiddenWordHitAction = 'blocked' | 'logged' | 'downgraded'
 
 export interface ApiResponse<T = unknown> {
   success: boolean
@@ -25,6 +26,7 @@ export interface ForbiddenWordRule {
   enabled: boolean
   scope: string
   remark: string
+  non_exemptable: boolean
   created_at: number
   updated_at: number
 }
@@ -37,6 +39,7 @@ export interface ForbiddenWordRuleExport {
   enabled: boolean
   scope: string
   remark: string
+  non_exemptable?: boolean
 }
 
 export interface ForbiddenWordRulesExportPayload {
@@ -73,6 +76,11 @@ export interface ForbiddenWordHit {
   match_type: ForbiddenWordMatchType
   severity: ForbiddenWordSeverity
   matched_text: string
+  original_severity?: ForbiddenWordSeverity
+  exempt_rule_id?: number
+  exempt_rule_name?: string
+  exempt_matched_text?: string
+  hit_action?: ForbiddenWordHitAction
 }
 
 export async function getForbiddenWordRules(params: ForbiddenWordRulesParams) {
@@ -144,5 +152,28 @@ export async function importForbiddenWordRules(
     '/api/forbidden_words/import',
     data
   )
+  return res.data
+}
+
+export interface ForbiddenWordBulkResult {
+  affected: number
+}
+
+export async function bulkDeleteForbiddenWordRules(ids: number[]) {
+  const res = await api.post<ApiResponse<ForbiddenWordBulkResult>>(
+    '/api/forbidden_words/bulk_delete',
+    { ids }
+  )
+  return res.data
+}
+
+export async function bulkSetForbiddenWordRulesEnabled(
+  ids: number[],
+  enabled: boolean
+) {
+  const path = enabled
+    ? '/api/forbidden_words/bulk_enable'
+    : '/api/forbidden_words/bulk_disable'
+  const res = await api.post<ApiResponse<ForbiddenWordBulkResult>>(path, { ids })
   return res.data
 }

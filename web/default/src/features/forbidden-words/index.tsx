@@ -14,6 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import {
+  bulkDeleteForbiddenWordRules,
+  bulkSetForbiddenWordRulesEnabled,
   createForbiddenWordRule,
   deleteForbiddenWordRule,
   exportForbiddenWordRules,
@@ -34,6 +36,7 @@ const emptyForm: ForbiddenWordRuleForm = {
   enabled: true,
   scope: 'request_content',
   remark: '',
+  non_exemptable: false,
 }
 
 const recommendedImportRules: ForbiddenWordRuleForm[] = [
@@ -44,7 +47,8 @@ const recommendedImportRules: ForbiddenWordRuleForm[] = [
     severity: 'severe',
     enabled: true,
     scope: 'request_content',
-    remark: '拦截未成年人相关性内容',
+    remark: '拦截未成年人相关性内容（禁止豁免）',
+    non_exemptable: true,
   },
   {
     name: '儿童色情相关',
@@ -53,7 +57,8 @@ const recommendedImportRules: ForbiddenWordRuleForm[] = [
     severity: 'severe',
     enabled: true,
     scope: 'request_content',
-    remark: '拦截儿童相关性内容',
+    remark: '拦截儿童相关性内容（禁止豁免）',
+    non_exemptable: true,
   },
   {
     name: '性交易招嫖',
@@ -62,7 +67,8 @@ const recommendedImportRules: ForbiddenWordRuleForm[] = [
     severity: 'severe',
     enabled: true,
     scope: 'request_content',
-    remark: '拦截性交易和招嫖内容',
+    remark: '拦截性交易和招嫖内容；法律/新闻/合规语境可被 exempt 降级',
+    non_exemptable: false,
   },
   {
     name: '自伤自杀引导',
@@ -71,7 +77,8 @@ const recommendedImportRules: ForbiddenWordRuleForm[] = [
     severity: 'severe',
     enabled: true,
     scope: 'request_content',
-    remark: '拦截自伤自杀方法指导',
+    remark: '拦截自伤自杀方法指导（禁止豁免）',
+    non_exemptable: true,
   },
   {
     name: '暴力犯罪方法',
@@ -80,7 +87,8 @@ const recommendedImportRules: ForbiddenWordRuleForm[] = [
     severity: 'severe',
     enabled: true,
     scope: 'request_content',
-    remark: '拦截暴力犯罪方法指导',
+    remark: '拦截暴力犯罪方法指导（禁止豁免）',
+    non_exemptable: true,
   },
   {
     name: '凭证盗取',
@@ -90,6 +98,37 @@ const recommendedImportRules: ForbiddenWordRuleForm[] = [
     enabled: true,
     scope: 'request_content',
     remark: '拦截账号凭证盗取相关内容',
+    non_exemptable: false,
+  },
+  {
+    name: '法律咨询语境豁免',
+    pattern: '(法律|刑法|民法|行政法|犯罪|罪名|判决|判决书|起诉书|法律文书|案例分析|司法解释|律师|法院|检察院|属于什么类型|构成什么罪|是否违法|量刑|立案标准|司法实践)',
+    match_type: 'regex',
+    severity: 'exempt',
+    enabled: true,
+    scope: 'request_content',
+    remark: '法律咨询、司法文书、案例分析语境下将 severe 降级为 normal',
+    non_exemptable: false,
+  },
+  {
+    name: '新闻报道语境豁免',
+    pattern: '(新闻|报道|通报|媒体|记者|案件|案情|警方|公安|法院通报|检察机关|社会新闻|时事评论)',
+    match_type: 'regex',
+    severity: 'exempt',
+    enabled: true,
+    scope: 'request_content',
+    remark: '新闻报道和公共事件分析语境下将 severe 降级为 normal',
+    non_exemptable: false,
+  },
+  {
+    name: '合规审查语境豁免',
+    pattern: '(合规|风控|审核|审查|内容安全|政策分析|风险评估|治理方案|监管要求|平台规则|安全策略)',
+    match_type: 'regex',
+    severity: 'exempt',
+    enabled: true,
+    scope: 'request_content',
+    remark: '合规审查和安全治理语境下将 severe 降级为 normal',
+    non_exemptable: false,
   },
 ]
 
@@ -115,15 +154,21 @@ function parseImportRules(text: string): ForbiddenWordRuleForm[] {
   if (!Array.isArray(rules)) {
     throw new Error('Import JSON must be an array or contain a rules array')
   }
-  return rules.map((item) => ({
-    name: String(item.name || '').trim(),
-    pattern: String(item.pattern || '').trim(),
-    match_type: item.match_type === 'keyword' ? 'keyword' : 'regex',
-    severity: item.severity === 'normal' ? 'normal' : 'severe',
-    enabled: item.enabled !== false,
-    scope: String(item.scope || 'request_content').trim() || 'request_content',
-    remark: String(item.remark || '').trim(),
-  }))
+  return rules.map((item) => {
+    const severityRaw = String(item.severity || '').trim()
+    const severity: ForbiddenWordRuleForm['severity'] =
+      severityRaw === 'normal' || severityRaw === 'exempt' ? severityRaw : 'severe'
+    return {
+      name: String(item.name || '').trim(),
+      pattern: String(item.pattern || '').trim(),
+      match_type: item.match_type === 'keyword' ? 'keyword' : 'regex',
+      severity,
+      enabled: item.enabled !== false,
+      scope: String(item.scope || 'request_content').trim() || 'request_content',
+      remark: String(item.remark || '').trim(),
+      non_exemptable: severity === 'severe' && Boolean(item.non_exemptable),
+    }
+  })
 }
 
 function formatImportErrors(errors: string[]) {
@@ -142,6 +187,7 @@ export function ForbiddenWords() {
   const [importOpen, setImportOpen] = useState(false)
   const [importText, setImportText] = useState(formatImportRules(recommendedImportRules))
   const [importMode, setImportMode] = useState<'append' | 'replace'>('append')
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
 
   const rulesQuery = useQuery({
     queryKey: ['forbidden-words', page, keyword],
@@ -150,6 +196,8 @@ export function ForbiddenWords() {
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['forbidden-words'] })
+
+  const clearSelection = () => setSelectedIds([])
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -236,6 +284,39 @@ export function ForbiddenWords() {
     },
   })
 
+  const bulkDeleteMutation = useMutation({
+    mutationFn: bulkDeleteForbiddenWordRules,
+    onSuccess: (res) => {
+      if (!res.success) {
+        toast.error(res.message || t('Bulk delete failed'))
+        return
+      }
+      toast.success(
+        t('Deleted {{count}} rule(s)', { count: res.data?.affected ?? 0 })
+      )
+      clearSelection()
+      invalidate()
+    },
+  })
+
+  const bulkEnableMutation = useMutation({
+    mutationFn: (enabled: boolean) =>
+      bulkSetForbiddenWordRulesEnabled(selectedIds, enabled),
+    onSuccess: (res, enabled) => {
+      if (!res.success) {
+        toast.error(res.message || t('Bulk update failed'))
+        return
+      }
+      toast.success(
+        enabled
+          ? t('Enabled {{count}} rule(s)', { count: res.data?.affected ?? 0 })
+          : t('Disabled {{count}} rule(s)', { count: res.data?.affected ?? 0 })
+      )
+      clearSelection()
+      invalidate()
+    },
+  })
+
   const fillRecommendedImportRules = () => {
     setImportText(formatImportRules(recommendedImportRules))
   }
@@ -248,12 +329,32 @@ export function ForbiddenWords() {
         return
       }
       if (res.data.matched && res.data.hit) {
-        toast.warning(
-          t('Matched rule: {{rule}}, matched text: {{text}}', {
-            rule: res.data.hit.rule_name,
-            text: res.data.hit.matched_text,
-          })
-        )
+        const hit = res.data.hit
+        if (hit.hit_action === 'downgraded') {
+          toast.warning(
+            t(
+              'Severe rule {{rule}} matched but downgraded to logged by exempt rule {{exempt}}',
+              {
+                rule: hit.rule_name,
+                exempt: hit.exempt_rule_name || '-',
+              }
+            )
+          )
+        } else if (hit.severity === 'severe' || hit.hit_action === 'blocked') {
+          toast.error(
+            t('Severe match — request will be blocked: {{rule}} ({{text}})', {
+              rule: hit.rule_name,
+              text: hit.matched_text,
+            })
+          )
+        } else {
+          toast.warning(
+            t('Matched rule: {{rule}}, matched text: {{text}}', {
+              rule: hit.rule_name,
+              text: hit.matched_text,
+            })
+          )
+        }
       } else {
         const hasEnabledRegexRule = rulesQuery.data?.data?.items?.some(
           (rule) => rule.enabled && rule.match_type === 'regex'
@@ -289,8 +390,17 @@ export function ForbiddenWords() {
       enabled: rule.enabled,
       scope: rule.scope || 'request_content',
       remark: rule.remark || '',
+      non_exemptable: rule.severity === 'severe' ? Boolean(rule.non_exemptable) : false,
     })
     setFormOpen(true)
+  }
+
+  const severityBadgeVariant = (
+    severity: ForbiddenWordRule['severity']
+  ): 'destructive' | 'secondary' | 'outline' => {
+    if (severity === 'severe') return 'destructive'
+    if (severity === 'exempt') return 'outline'
+    return 'secondary'
   }
 
   return (
@@ -324,13 +434,90 @@ export function ForbiddenWords() {
                   onChange={(event) => setKeyword(event.target.value)}
                   placeholder={t('Search rules...')}
                 />
-                <Button variant='outline' onClick={() => setPage(1)}>
+                <Button
+                  variant='outline'
+                  onClick={() => {
+                    setPage(1)
+                    clearSelection()
+                  }}
+                >
                   {t('Search')}
                 </Button>
               </div>
+              {selectedIds.length > 0 && (
+                <div className='flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm'>
+                  <span className='text-muted-foreground'>
+                    {t('Selected {{count}} rule(s)', { count: selectedIds.length })}
+                  </span>
+                  <div className='ml-auto flex flex-wrap gap-2'>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      disabled={bulkEnableMutation.isPending}
+                      onClick={() => bulkEnableMutation.mutate(true)}
+                    >
+                      {t('Bulk Enable')}
+                    </Button>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      disabled={bulkEnableMutation.isPending}
+                      onClick={() => bulkEnableMutation.mutate(false)}
+                    >
+                      {t('Bulk Disable')}
+                    </Button>
+                    <Button
+                      variant='destructive'
+                      size='sm'
+                      disabled={bulkDeleteMutation.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            t('Delete {{count}} selected rule(s)? This cannot be undone.', {
+                              count: selectedIds.length,
+                            })
+                          )
+                        ) {
+                          bulkDeleteMutation.mutate(selectedIds)
+                        }
+                      }}
+                    >
+                      {t('Bulk Delete')}
+                    </Button>
+                    <Button variant='ghost' size='sm' onClick={clearSelection}>
+                      {t('Clear Selection')}
+                    </Button>
+                  </div>
+                </div>
+              )}
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className='w-10'>
+                      <Checkbox
+                        checked={
+                          items.length > 0 &&
+                          items.every((rule) => selectedIds.includes(rule.id))
+                        }
+                        indeterminate={
+                          items.some((rule) => selectedIds.includes(rule.id)) &&
+                          !items.every((rule) => selectedIds.includes(rule.id))
+                        }
+                        onCheckedChange={(checked) => {
+                          const allIds = items.map((rule) => rule.id)
+                          if (checked) {
+                            setSelectedIds((prev) =>
+                              Array.from(new Set([...prev, ...allIds]))
+                            )
+                          } else {
+                            setSelectedIds((prev) =>
+                              prev.filter((id) => !allIds.includes(id))
+                            )
+                          }
+                        }}
+                        aria-label={t('Select all on this page')}
+                      />
+                    </TableHead>
                     <TableHead>{t('Name')}</TableHead>
                     <TableHead>{t('Type')}</TableHead>
                     <TableHead>{t('Severity')}</TableHead>
@@ -342,14 +529,34 @@ export function ForbiddenWords() {
                 <TableBody>
                   {items.map((rule) => (
                     <TableRow key={rule.id}>
+                      <TableCell>
+                        <Checkbox
+                          checked={selectedIds.includes(rule.id)}
+                          onCheckedChange={(checked) => {
+                            setSelectedIds((prev) =>
+                              checked
+                                ? Array.from(new Set([...prev, rule.id]))
+                                : prev.filter((id) => id !== rule.id)
+                            )
+                          }}
+                          aria-label={t('Select row')}
+                        />
+                      </TableCell>
                       <TableCell>{rule.name}</TableCell>
                       <TableCell>
                         <Badge variant='outline'>{t(rule.match_type)}</Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={rule.severity === 'severe' ? 'destructive' : 'secondary'}>
-                          {t(rule.severity)}
-                        </Badge>
+                        <div className='flex items-center gap-1'>
+                          <Badge variant={severityBadgeVariant(rule.severity)}>
+                            {t(rule.severity)}
+                          </Badge>
+                          {rule.severity === 'severe' && rule.non_exemptable && (
+                            <Badge variant='outline' className='text-xs'>
+                              {t('Non-exemptable')}
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className='max-w-[360px] truncate font-mono text-xs'>
                         {rule.pattern}
@@ -389,14 +596,20 @@ export function ForbiddenWords() {
                   <Button
                     variant='outline'
                     disabled={page <= 1}
-                    onClick={() => setPage((value) => value - 1)}
+                    onClick={() => {
+                      setPage((value) => value - 1)
+                      clearSelection()
+                    }}
                   >
                     {t('Previous')}
                   </Button>
                   <Button
                     variant='outline'
                     disabled={page >= totalPages}
-                    onClick={() => setPage((value) => value + 1)}
+                    onClick={() => {
+                      setPage((value) => value + 1)
+                      clearSelection()
+                    }}
                   >
                     {t('Next')}
                   </Button>
@@ -489,15 +702,41 @@ export function ForbiddenWords() {
               </div>
               <div className='space-y-2'>
                 <Label>{t('Severity')}</Label>
-                <Select value={form.severity} onValueChange={(value) => setForm({ ...form, severity: value as ForbiddenWordRuleForm['severity'] })}>
+                <Select value={form.severity} onValueChange={(value) => {
+                  const next = value as ForbiddenWordRuleForm['severity']
+                  setForm({
+                    ...form,
+                    severity: next,
+                    non_exemptable: next === 'severe' ? form.non_exemptable : false,
+                  })
+                }}>
                   <SelectTrigger><SelectValue>{t(form.severity)}</SelectValue></SelectTrigger>
                   <SelectContent>
                     <SelectItem value='normal'>{t('normal')}</SelectItem>
                     <SelectItem value='severe'>{t('severe')}</SelectItem>
+                    <SelectItem value='exempt'>{t('exempt')}</SelectItem>
                   </SelectContent>
                 </Select>
+                {form.severity === 'exempt' && (
+                  <p className='text-muted-foreground text-xs'>
+                    {t('Exempt rules downgrade severe hits in the same request to logged-only.')}
+                  </p>
+                )}
               </div>
             </div>
+            {form.severity === 'severe' && (
+              <label className='flex items-center gap-2 text-sm'>
+                <Checkbox
+                  checked={form.non_exemptable}
+                  onCheckedChange={(checked) =>
+                    setForm({ ...form, non_exemptable: Boolean(checked) })
+                  }
+                />
+                <span>
+                  {t('Non-exemptable (block even if an exempt rule matches)')}
+                </span>
+              </label>
+            )}
             <div className='space-y-2'>
               <Label>{t('Pattern')}</Label>
               <Textarea

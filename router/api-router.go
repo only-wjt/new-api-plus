@@ -345,6 +345,9 @@ func SetApiRouter(router *gin.Engine) {
 			forbiddenWordsRoute.DELETE("/:id", controller.DeleteForbiddenWordRule)
 			forbiddenWordsRoute.PUT("/:id/enable", controller.EnableForbiddenWordRule)
 			forbiddenWordsRoute.PUT("/:id/disable", controller.DisableForbiddenWordRule)
+			forbiddenWordsRoute.POST("/bulk_delete", controller.BulkDeleteForbiddenWordRules)
+			forbiddenWordsRoute.POST("/bulk_enable", controller.BulkEnableForbiddenWordRules)
+			forbiddenWordsRoute.POST("/bulk_disable", controller.BulkDisableForbiddenWordRules)
 			forbiddenWordsRoute.POST("/test", controller.TestForbiddenWordRule)
 		}
 		logRoute := apiRouter.Group("/log")

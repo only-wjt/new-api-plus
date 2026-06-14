@@ -174,13 +174,30 @@ export interface LogOtherData {
   violation_fee_code?: string
   violation_fee_marker?: string
   fee_quota?: number
-  // Forbidden word hit fields
+  // Forbidden word hit fields. type=7 logs store these flat at the top level;
+  // type=2 (consume) / type=5 (error) logs nest them under `forbidden_hit`.
   rule_id?: number
   rule_name?: string
   match_type?: string
   severity?: string
   matched_text?: string
   hit_action?: string
+  original_severity?: string
+  exempt_rule_id?: number
+  exempt_rule_name?: string
+  exempt_matched_text?: string
+  forbidden_hit?: {
+    rule_id?: number
+    rule_name?: string
+    match_type?: string
+    severity?: string
+    matched_text?: string
+    hit_action?: string
+    original_severity?: string
+    exempt_rule_id?: number
+    exempt_rule_name?: string
+    exempt_matched_text?: string
+  }
   // Reject / intercept reason (admin)
   reject_reason?: string
   // Task-related fields (for refund logs, type=6)

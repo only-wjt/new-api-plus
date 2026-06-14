@@ -246,6 +246,95 @@ func updateForbiddenWordRuleEnabled(c *gin.Context, enabled bool) {
 	common.ApiSuccess(c, nil)
 }
 
+type forbiddenWordBulkRequest struct {
+	Ids []int `json:"ids"`
+}
+
+func parseBulkIds(c *gin.Context) ([]int, bool) {
+	payload := &forbiddenWordBulkRequest{}
+	if err := common.DecodeJson(c.Request.Body, payload); err != nil {
+		common.ApiError(c, err)
+		return nil, false
+	}
+	if len(payload.Ids) == 0 {
+		common.ApiError(c, errors.New("ids 不能为空"))
+		return nil, false
+	}
+	if len(payload.Ids) > 1000 {
+		common.ApiError(c, errors.New("单次最多批量处理 1000 条规则"))
+		return nil, false
+	}
+	deduped := make([]int, 0, len(payload.Ids))
+	seen := make(map[int]struct{}, len(payload.Ids))
+	for _, id := range payload.Ids {
+		if id <= 0 {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		deduped = append(deduped, id)
+	}
+	if len(deduped) == 0 {
+		common.ApiError(c, errors.New("ids 不能为空"))
+		return nil, false
+	}
+	return deduped, true
+}
+
+func BulkDeleteForbiddenWordRules(c *gin.Context) {
+	ids, ok := parseBulkIds(c)
+	if !ok {
+		return
+	}
+	affected, err := model.BulkDeleteForbiddenWordRules(ids)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := service.ReloadForbiddenWordRules(); err != nil {
+		common.SysError("failed to reload forbidden word rules: " + err.Error())
+	}
+	// 批量删除影响平台拦截强度，留一条管理操作日志，便于事后追溯（谁、什么时候、删了哪些 ID）。
+	adminId := c.GetInt("id")
+	if adminId > 0 {
+		model.RecordLogWithAdminInfo(adminId, model.LogTypeManage,
+			fmt.Sprintf("管理员批量删除违禁词规则，共 %d 条", affected),
+			map[string]interface{}{
+				"admin_id":       adminId,
+				"admin_username": c.GetString("username"),
+				"affected":       affected,
+				"rule_ids":       ids,
+			})
+	}
+	common.ApiSuccess(c, gin.H{"affected": affected})
+}
+
+func BulkEnableForbiddenWordRules(c *gin.Context) {
+	bulkUpdateForbiddenWordRuleEnabled(c, true)
+}
+
+func BulkDisableForbiddenWordRules(c *gin.Context) {
+	bulkUpdateForbiddenWordRuleEnabled(c, false)
+}
+
+func bulkUpdateForbiddenWordRuleEnabled(c *gin.Context, enabled bool) {
+	ids, ok := parseBulkIds(c)
+	if !ok {
+		return
+	}
+	affected, err := model.BulkUpdateForbiddenWordRuleEnabled(ids, enabled)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := service.ReloadForbiddenWordRules(); err != nil {
+		common.SysError("failed to reload forbidden word rules: " + err.Error())
+	}
+	common.ApiSuccess(c, gin.H{"affected": affected})
+}
+
 func TestForbiddenWordRule(c *gin.Context) {
 	payload := &forbiddenWordTestRequest{}
 	if err := c.ShouldBindJSON(payload); err != nil {

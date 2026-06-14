@@ -145,11 +145,16 @@ func RecordTopupLog(userId int, content string, callerIp string, paymentMethod s
 }
 
 type ForbiddenLogHit struct {
-	RuleId      int    `json:"rule_id"`
-	RuleName    string `json:"rule_name"`
-	MatchType   string `json:"match_type"`
-	Severity    string `json:"severity"`
-	MatchedText string `json:"matched_text"`
+	RuleId            int    `json:"rule_id"`
+	RuleName          string `json:"rule_name"`
+	MatchType         string `json:"match_type"`
+	Severity          string `json:"severity"`
+	MatchedText       string `json:"matched_text"`
+	OriginalSeverity  string `json:"original_severity,omitempty"`
+	ExemptRuleId      int    `json:"exempt_rule_id,omitempty"`
+	ExemptRuleName    string `json:"exempt_rule_name,omitempty"`
+	ExemptMatchedText string `json:"exempt_matched_text,omitempty"`
+	HitAction         string `json:"hit_action,omitempty"`
 }
 
 type RecordForbiddenLogParams struct {

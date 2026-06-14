@@ -504,9 +504,13 @@ function getUsageLogDetailSummary (record, text, billingDisplayMode, t) {
   }
 
   if (other?.forbidden_hit?.rule_name) {
+    const hit = other.forbidden_hit;
     baseSegments.push({
-      tone: 'danger',
-      text: `${t('违禁词命中')}：${other.forbidden_hit.rule_name}`,
+      tone: hit.hit_action === 'downgraded' ? 'warning' : 'danger',
+      text:
+        hit.hit_action === 'downgraded'
+          ? `${t('违禁词命中')}：${hit.rule_name}（${t('已豁免降级')}）`
+          : `${t('违禁词命中')}：${hit.rule_name}`,
     });
   }
 

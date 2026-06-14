@@ -51,3 +51,8 @@ new-api-server.err.log
 new-api-server.out.log
 build-win.log
 .run-data/
+
+# 编译产物二进制
+new-api-linux-amd64
+new-api-linux-*
+new-api-windows-*

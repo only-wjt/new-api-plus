@@ -110,13 +110,68 @@ func recordAlertHistory(alertType, title, content, status, errMsg string) {
 	}
 }
 
+// ForbiddenWordAlertContext 把告警所需的字段从 gin.Context / relayInfo 里拷出来，
+// 供 gopool.Go 异步消费——避免在 goroutine 里读 c.Request 等已被回收的对象。
+type ForbiddenWordAlertContext struct {
+	RequestID         string
+	TokenName         string
+	UserEmail         string
+	UserID            int
+	ModelName         string
+	RuleName          string
+	Severity          string
+	MatchedText       string
+	OriginalSeverity  string
+	ExemptRuleName    string
+	ExemptMatchedText string
+}
+
+// BuildSevereForbiddenAlertDesp 拼装严重命中告警正文（Markdown）。
+func BuildSevereForbiddenAlertDesp(ctx ForbiddenWordAlertContext) string {
+	return fmt.Sprintf(
+		"**Request ID**: %s\n**Token**: %s\n**User**: %s / ID: %d\n**Time**: %s\n**Rule**: %s\n**Severity**: %s\n**Model**: %s",
+		ctx.RequestID, ctx.TokenName, ctx.UserEmail, ctx.UserID,
+		time.Now().Format("2006-01-02 15:04:05"),
+		ctx.RuleName, ctx.Severity, ctx.ModelName,
+	)
+}
+
+// BuildDowngradeForbiddenAlertDesp 拼装降级命中告警正文（Markdown）。
+func BuildDowngradeForbiddenAlertDesp(ctx ForbiddenWordAlertContext) string {
+	return fmt.Sprintf(
+		"**Request ID**: %s\n**Token**: %s\n**User**: %s / ID: %d\n**Time**: %s\n**Severe Rule**: %s（命中：%s）\n**Exempt Rule**: %s（命中：%s）\n**Model**: %s\n\n请求未被拦截，请确认豁免规则是否合理。",
+		ctx.RequestID, ctx.TokenName, ctx.UserEmail, ctx.UserID,
+		time.Now().Format("2006-01-02 15:04:05"),
+		ctx.RuleName, ctx.MatchedText,
+		ctx.ExemptRuleName, ctx.ExemptMatchedText,
+		ctx.ModelName,
+	)
+}
+
 func SendForbiddenWordAlert(title string, desp string) error {
+	return sendForbiddenWordAlertImpl(dto.NotifyTypeForbiddenWordAlert, title, desp, "严重违禁词")
+}
+
+// SendForbiddenWordDowngradeAlert 在请求被 severe 规则命中但因 exempt 规则降级
+// 为仅记录时发送的轻量告警。仅在配置开启时调用，由调用方控制。
+func SendForbiddenWordDowngradeAlert(title string, desp string) error {
+	return sendForbiddenWordAlertImpl(dto.NotifyTypeForbiddenWordDowngradeAlert, title, desp, "违禁词降级")
+}
+
+// sendForbiddenWordAlertImpl 应用 AlertCooldownMinutes 冷却，避免高 QPS 下的告警风暴。
+// 冷却 key 以告警类型粒度区分（严重命中 / 降级命中各一条），同一类型在冷却窗口内只发一条。
+// 想做"按规则名细分冷却"的话，调用方可以在 alertType 后拼上规则名传进 canAlert，本层只兜底。
+func sendForbiddenWordAlertImpl(alertType, title, desp, logLabel string) error {
 	cfg := operation_setting.GetMonitorAlertSetting()
 	if cfg.ServerChanSendKey == "" {
-		common.SysLog("Server酱 SendKey 未配置，跳过严重违禁词告警")
+		common.SysLog(fmt.Sprintf("Server酱 SendKey 未配置，跳过%s告警", logLabel))
 		return nil
 	}
-	return sendMonitorAlert(cfg.ServerChanSendKey, dto.NotifyTypeForbiddenWordAlert, title, desp)
+	if !canAlert(alertType, cfg.AlertCooldownMinutes) {
+		// 仍在冷却窗口里——丢弃本次告警，避免刷屏。
+		return nil
+	}
+	return sendMonitorAlert(cfg.ServerChanSendKey, alertType, title, desp)
 }
 
 func SendTestAlert() error {

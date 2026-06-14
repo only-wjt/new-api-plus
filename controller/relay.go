@@ -145,7 +145,20 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	if meta != nil {
 		if hit, ok := service.DetectForbiddenText(meta.CombineText); ok {
-			logger.LogWarn(c, fmt.Sprintf("forbidden word rule detected: %s", hit.RuleName))
+			logger.LogWarn(c, fmt.Sprintf("forbidden word rule detected: %s (action=%s)", hit.RuleName, hit.HitAction))
+			alertCtx := service.ForbiddenWordAlertContext{
+				RequestID:         relayInfo.RequestId,
+				TokenName:         c.GetString("token_name"),
+				UserEmail:         relayInfo.UserEmail,
+				UserID:            relayInfo.UserId,
+				ModelName:         relayInfo.OriginModelName,
+				RuleName:          hit.RuleName,
+				Severity:          hit.Severity,
+				MatchedText:       hit.MatchedText,
+				OriginalSeverity:  hit.OriginalSeverity,
+				ExemptRuleName:    hit.ExemptRuleName,
+				ExemptMatchedText: hit.ExemptMatchedText,
+			}
 			if hit.Severity == model.ForbiddenWordSeveritySevere {
 				// 严重命中：拦截请求，记录独立的违禁日志，并异步发送 Server 酱告警。
 				promptTokens := relayInfo.GetEstimatePromptTokens()
@@ -171,32 +184,39 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 						MatchType:   hit.MatchType,
 						Severity:    hit.Severity,
 						MatchedText: hit.MatchedText,
+						HitAction:   hit.HitAction,
 					},
 				})
-				requestId := relayInfo.RequestId
-				tokenName := c.GetString("token_name")
-				userEmail := relayInfo.UserEmail
-				userId := relayInfo.UserId
-				ruleName := hit.RuleName
-				severity := hit.Severity
-				modelName := relayInfo.OriginModelName
-				alertTime := time.Now().Format("2006-01-02 15:04:05")
 				gopool.Go(func() {
-					if err := service.SendForbiddenWordAlert("严重违禁词命中告警", fmt.Sprintf("**Request ID**: %s\n**Token**: %s\n**User**: %s / ID: %d\n**Time**: %s\n**Rule**: %s\n**Severity**: %s\n**Model**: %s", requestId, tokenName, userEmail, userId, alertTime, ruleName, severity, modelName)); err != nil {
+					if err := service.SendForbiddenWordAlert("严重违禁词命中告警", service.BuildSevereForbiddenAlertDesp(alertCtx)); err != nil {
 						common.SysError("failed to send forbidden word alert: " + err.Error())
 					}
 				})
 				newAPIError = types.NewError(errors.New("请求内容命中违禁词规则，已根据平台安全策略拒绝处理。请修改请求内容后重试。"), types.ErrorCodeSensitiveWordsDetected, types.ErrOptionWithSkipRetry(), types.ErrOptionWithStatusCode(http.StatusForbidden))
 				return
 			}
-			// 普通命中：不写独立违禁日志，仅塞进 context，由后续消耗日志合并展示。
+			// 普通命中 / 严重→降级：不写独立违禁日志，仅塞进 context，由后续消耗日志合并展示。
 			common.SetContextKey(c, constant.ContextKeyForbiddenWordHit, model.ForbiddenLogHit{
-				RuleId:      hit.RuleId,
-				RuleName:    hit.RuleName,
-				MatchType:   hit.MatchType,
-				Severity:    hit.Severity,
-				MatchedText: hit.MatchedText,
+				RuleId:            hit.RuleId,
+				RuleName:          hit.RuleName,
+				MatchType:         hit.MatchType,
+				Severity:          hit.Severity,
+				MatchedText:       hit.MatchedText,
+				OriginalSeverity:  hit.OriginalSeverity,
+				ExemptRuleId:      hit.ExemptRuleId,
+				ExemptRuleName:    hit.ExemptRuleName,
+				ExemptMatchedText: hit.ExemptMatchedText,
+				HitAction:         hit.HitAction,
 			})
+			// 降级命中：根据配置异步发送轻量告警，便于运营复盘豁免规则覆盖范围。
+			if hit.HitAction == service.ForbiddenWordHitActionDowngraded &&
+				operation_setting.GetMonitorAlertSetting().ForbiddenWordDowngradeAlertEnabled {
+				gopool.Go(func() {
+					if err := service.SendForbiddenWordDowngradeAlert("违禁词降级命中提醒", service.BuildDowngradeForbiddenAlertDesp(alertCtx)); err != nil {
+						common.SysError("failed to send forbidden word downgrade alert: " + err.Error())
+					}
+				})
+			}
 		}
 	}
 
@@ -504,14 +524,31 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		other["admin_info"] = adminInfo
 		if hit, ok := common.GetContextKeyType[model.ForbiddenLogHit](c, constant.ContextKeyForbiddenWordHit); ok {
 			// 普通违禁词命中：把信息也写到错误日志的 other 里，便于排查。
-			other["forbidden_hit"] = map[string]interface{}{
+			hitAction := hit.HitAction
+			if hitAction == "" {
+				hitAction = "logged"
+			}
+			forbiddenInfo := map[string]interface{}{
 				"rule_id":      hit.RuleId,
 				"rule_name":    hit.RuleName,
 				"match_type":   hit.MatchType,
 				"severity":     hit.Severity,
 				"matched_text": hit.MatchedText,
-				"hit_action":   "logged",
+				"hit_action":   hitAction,
 			}
+			if hit.OriginalSeverity != "" {
+				forbiddenInfo["original_severity"] = hit.OriginalSeverity
+			}
+			if hit.ExemptRuleId != 0 {
+				forbiddenInfo["exempt_rule_id"] = hit.ExemptRuleId
+			}
+			if hit.ExemptRuleName != "" {
+				forbiddenInfo["exempt_rule_name"] = hit.ExemptRuleName
+			}
+			if hit.ExemptMatchedText != "" {
+				forbiddenInfo["exempt_matched_text"] = hit.ExemptMatchedText
+			}
+			other["forbidden_hit"] = forbiddenInfo
 		}
 		startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
 		if startTime.IsZero() {

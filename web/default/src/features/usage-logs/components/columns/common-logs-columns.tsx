@@ -251,10 +251,18 @@ function buildDetailSegments(
   }
 
   if (other.forbidden_hit?.rule_name) {
-    segments.push({
-      text: `${t('Forbidden Word Hit')}: ${other.forbidden_hit.rule_name}`,
-      danger: true,
-    })
+    const hit = other.forbidden_hit
+    if (hit.hit_action === 'downgraded') {
+      segments.push({
+        text: `${t('Forbidden Word Hit')}: ${hit.rule_name} (${t('Downgraded')})`,
+        muted: true,
+      })
+    } else {
+      segments.push({
+        text: `${t('Forbidden Word Hit')}: ${hit.rule_name}`,
+        danger: true,
+      })
+    }
   }
 
   return segments
