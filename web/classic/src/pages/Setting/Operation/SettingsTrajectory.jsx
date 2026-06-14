@@ -139,10 +139,17 @@ export default function SettingsTrajectory(props) {
       .sort((a, b) => a.localeCompare(b))
       .map((id) => ({ key: id, label: id, value: id }));
     setModelOptions(opts);
+    // eslint-disable-next-line no-console
+    console.log(
+      '[trajectory] 最终模型选项:',
+      opts.map((o) => o.value),
+    );
     setModelLoadInfo(
       opts.length
-        ? t('已加载 {{n}} 个模型', { n: opts.length }) +
-            (from ? `（${from}）` : '')
+        ? `已加载 ${opts.length} 个：${opts
+            .slice(0, 6)
+            .map((o) => o.value)
+            .join('、')}${opts.length > 6 ? ' …' : ''}`
         : t('未获取到模型，可手动输入'),
     );
   }
