@@ -47,6 +47,7 @@ export default function SettingsTrajectory(props) {
   const [stats, setStats] = useState(null);
   const [exportResult, setExportResult] = useState(null);
   const [modelOptions, setModelOptions] = useState([]);
+  const [modelLoadInfo, setModelLoadInfo] = useState('');
   const [inputs, setInputs] = useState({
     trajectory_collection_enabled: false,
     trajectory_admin_only: true,
@@ -69,55 +70,80 @@ export default function SettingsTrajectory(props) {
 
   async function fetchModels() {
     const collected = new Set();
-    // 1) 首选：模型广场（/api/pricing，与「模型广场」页同源，data[].model_name）
-    try {
-      const res = await API.get('/api/pricing');
-      const { success, data } = res.data || {};
-      if (success && Array.isArray(data)) {
-        data.forEach((m) => {
-          const s = (m?.model_name || '').trim();
-          if (s) collected.add(s);
-        });
-      }
-    } catch (e) {
-      /* 静默 */
-    }
-    // 2) 兜底：渠道实际启用的模型（abilities）
-    if (collected.size === 0) {
+    let from = '';
+    const tryGet = async (url, picker, label) => {
       try {
-        const res = await API.get('/api/channel/models_enabled');
-        const { success, data } = res.data || {};
-        if (success && Array.isArray(data)) {
-          data.forEach((m) => {
-            const s = (typeof m === 'string' ? m : m.id || '').trim();
+        const res = await API.get(url);
+        const body = res?.data || {};
+        const before = collected.size;
+        picker(body);
+        // eslint-disable-next-line no-console
+        console.log(
+          `[trajectory] ${url} -> success=${body.success}, 提取模型 ${
+            collected.size - before
+          } 个`,
+        );
+        if (collected.size > before && !from) from = label;
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn(`[trajectory] ${url} 请求失败:`, e?.message || e);
+      }
+    };
+
+    // 1) 首选：模型广场（/api/pricing，data[].model_name）
+    await tryGet(
+      '/api/pricing',
+      (body) => {
+        if (body.success && Array.isArray(body.data)) {
+          body.data.forEach((m) => {
+            const s = (m?.model_name || '').trim();
             if (s) collected.add(s);
           });
         }
-      } catch (e) {
-        /* 静默 */
-      }
+      },
+      'pricing',
+    );
+    // 2) 兜底：渠道实际启用的模型（abilities）
+    if (collected.size === 0) {
+      await tryGet(
+        '/api/channel/models_enabled',
+        (body) => {
+          if (body.success && Array.isArray(body.data)) {
+            body.data.forEach((m) => {
+              const s = (typeof m === 'string' ? m : m.id || '').trim();
+              if (s) collected.add(s);
+            });
+          }
+        },
+        'models_enabled',
+      );
     }
     // 3) 再兜底：静态预置目录
     if (collected.size === 0) {
-      try {
-        const res = await API.get('/api/channel/models');
-        const { data } = res.data || {};
-        if (Array.isArray(data)) {
-          data.forEach((m) => {
-            const s = (m.id || '').trim();
-            if (s) collected.add(s);
-          });
-        }
-      } catch (e) {
-        /* 静默 */
-      }
+      await tryGet(
+        '/api/channel/models',
+        (body) => {
+          if (Array.isArray(body.data)) {
+            body.data.forEach((m) => {
+              const s = (m.id || '').trim();
+              if (s) collected.add(s);
+            });
+          }
+        },
+        'channel/models',
+      );
     }
     // 当前已选但不在列表里的值也补进选项，避免显示丢失
     csvToArr(inputs.trajectory_allowed_models).forEach((s) => collected.add(s));
-    setModelOptions(
-      Array.from(collected)
-        .sort((a, b) => a.localeCompare(b))
-        .map((id) => ({ key: id, label: id, value: id })),
+    const opts = Array.from(collected)
+      .sort((a, b) => a.localeCompare(b))
+      .map((id) => ({ key: id, label: id, value: id }));
+    setModelOptions(opts);
+    setModelLoadInfo(
+      opts.length
+        ? t('已加载 {{n}} 个模型', { n: opts.length }) +
+            (from ? `（${from}）` : '')
+        : t('未获取到模型，可手动输入'),
     );
   }
 
@@ -304,6 +330,14 @@ export default function SettingsTrajectory(props) {
                   style={{ marginBottom: 4, fontWeight: 600, fontSize: 14 }}
                 >
                   {t('采集模型列表')}
+                  <Button
+                    size='small'
+                    theme='borderless'
+                    style={{ marginLeft: 8 }}
+                    onClick={fetchModels}
+                  >
+                    {t('刷新模型')}
+                  </Button>
                 </div>
                 <Select
                   multiple
@@ -329,6 +363,7 @@ export default function SettingsTrajectory(props) {
                   }}
                 >
                   {t('从可用模型勾选，子串匹配。仅"采集所有模型"关闭时生效')}
+                  {modelLoadInfo ? ` · ${modelLoadInfo}` : ''}
                 </div>
               </Col>
               <Col xs={24} sm={24} md={12} lg={12} xl={12}>
