@@ -25,6 +25,7 @@ import {
   Descriptions,
   Form,
   Row,
+  Select,
   Space,
   Spin,
   Typography,
@@ -340,51 +341,6 @@ export default function SettingsTrajectory(props) {
             </Row>
             <Row gutter={16}>
               <Col xs={24} sm={24} md={12} lg={12} xl={12}>
-                <div
-                  style={{ marginBottom: 4, fontWeight: 600, fontSize: 14 }}
-                >
-                  {t('采集模型列表')}
-                  <Button
-                    size='small'
-                    theme='borderless'
-                    style={{ marginLeft: 8 }}
-                    onClick={fetchModels}
-                  >
-                    {t('刷新模型')}
-                  </Button>
-                </div>
-                <Form.Select
-                  field={'_models_select'}
-                  noLabel
-                  multiple
-                  filter={selectFilter}
-                  allowCreate
-                  autoClearSearchValue={false}
-                  searchPosition='dropdown'
-                  defaultActiveFirstOption={false}
-                  style={{ width: '100%' }}
-                  placeholder={t('从可用模型中勾选，或输入回车添加自定义')}
-                  optionList={modelOptions}
-                  onChange={(vals) =>
-                    setInputs({
-                      ...inputs,
-                      _models_select: vals || [],
-                      trajectory_allowed_models: (vals || []).join(','),
-                    })
-                  }
-                />
-                <div
-                  style={{
-                    marginTop: 4,
-                    color: 'var(--semi-color-text-2)',
-                    fontSize: 12,
-                  }}
-                >
-                  {t('从可用模型勾选，子串匹配。仅"采集所有模型"关闭时生效')}
-                  {modelLoadInfo ? ` · ${modelLoadInfo}` : ''}
-                </div>
-              </Col>
-              <Col xs={24} sm={24} md={12} lg={12} xl={12}>
                 <Form.TextArea
                   label={t('effort 白名单（仅客户1打包用）')}
                   extraText={t('英文逗号分隔，如 high,xhigh,max')}
@@ -398,90 +354,133 @@ export default function SettingsTrajectory(props) {
                 />
               </Col>
             </Row>
-            <Row>
-              <Button size='default' onClick={onSubmit}>
-                {t('保存轨迹采集设置')}
-              </Button>
-            </Row>
-          </Form.Section>
-
-          <Form.Section text={t('采集统计与导出')}>
-            <Space style={{ marginBottom: 12 }}>
-              <Button
-                size='default'
-                loading={statsLoading}
-                onClick={fetchStats}
-              >
-                {t('刷新统计')}
-              </Button>
-              <Button
-                size='default'
-                type='primary'
-                loading={exporting}
-                onClick={onExport}
-              >
-                {t('导出会话 JSONL（客户2）')}
-              </Button>
-            </Space>
-            {stats ? (
-              <Descriptions
-                align='center'
-                size='small'
-                data={[
-                  { key: t('采集开启'), value: String(!!stats.enabled) },
-                  { key: t('落盘目录'), value: stats.dir || '-' },
-                  { key: t('已落盘 call'), value: String(stats.saved ?? 0) },
-                  {
-                    key: t('磁盘 session 数'),
-                    value: String(stats.disk_session_count ?? 0),
-                  },
-                  {
-                    key: t('磁盘 call 数'),
-                    value: String(stats.disk_call_count ?? 0),
-                  },
-                  {
-                    key: t('拒收总数'),
-                    value: String(stats.rejected_total ?? 0),
-                  },
-                  {
-                    key: t('已打包段数'),
-                    value: String(stats.sellable_count ?? 0),
-                  },
-                  {
-                    key: t('打包开启'),
-                    value: String(!!stats.pack_enabled),
-                  },
-                ]}
-              />
-            ) : (
-              <Typography.Text type='tertiary'>
-                {t('暂无统计数据')}
-              </Typography.Text>
-            )}
-            {exportResult ? (
-              <Banner
-                type='success'
-                style={{ marginTop: 12 }}
-                closeIcon={null}
-                description={
-                  <Space vertical align='start' spacing={2}>
-                    <Typography.Text>
-                      {t('批次')}: {exportResult.batch}
-                    </Typography.Text>
-                    <Typography.Text>
-                      {t('导出')}: {exportResult.exported} / {t('拒收')}:{' '}
-                      {exportResult.rejected} / {t('call 数')}:{' '}
-                      {exportResult.call_count}
-                    </Typography.Text>
-                    <Typography.Text>
-                      {t('zip 路径')}: {exportResult.zip_path}
-                    </Typography.Text>
-                  </Space>
-                }
-              />
-            ) : null}
           </Form.Section>
         </Form>
+
+        {/* 模型多选：纯受控 Select，放在 Form 外，避免受控 Form 干扰下拉渲染 */}
+        <div style={{ padding: '0 16px', marginBottom: 16 }}>
+          <div style={{ marginBottom: 4, fontWeight: 600, fontSize: 14 }}>
+            {t('采集模型列表')}
+            <Button
+              size='small'
+              theme='borderless'
+              style={{ marginLeft: 8 }}
+              onClick={fetchModels}
+            >
+              {t('刷新模型')}
+            </Button>
+          </div>
+          <Select
+            multiple
+            filter={selectFilter}
+            allowCreate
+            autoClearSearchValue={false}
+            searchPosition='dropdown'
+            style={{ width: '100%', maxWidth: 680 }}
+            placeholder={t('从可用模型中勾选，或输入回车添加自定义')}
+            optionList={modelOptions}
+            value={csvToArr(inputs.trajectory_allowed_models)}
+            onChange={(vals) =>
+              setInputs({
+                ...inputs,
+                trajectory_allowed_models: (vals || []).join(','),
+              })
+            }
+          />
+          <div
+            style={{
+              marginTop: 4,
+              color: 'var(--semi-color-text-2)',
+              fontSize: 12,
+            }}
+          >
+            {t('从可用模型勾选，子串匹配。仅"采集所有模型"关闭时生效')}
+            {modelLoadInfo ? ` · ${modelLoadInfo}` : ''}
+          </div>
+        </div>
+
+        <div style={{ padding: '0 16px', marginBottom: 24 }}>
+          <Button size='default' onClick={onSubmit}>
+            {t('保存轨迹采集设置')}
+          </Button>
+        </div>
+
+        {/* 采集统计与导出 */}
+        <div style={{ padding: '0 16px' }}>
+          <Typography.Title heading={6} style={{ marginBottom: 12 }}>
+            {t('采集统计与导出')}
+          </Typography.Title>
+          <Space style={{ marginBottom: 12 }}>
+            <Button size='default' loading={statsLoading} onClick={fetchStats}>
+              {t('刷新统计')}
+            </Button>
+            <Button
+              size='default'
+              type='primary'
+              loading={exporting}
+              onClick={onExport}
+            >
+              {t('导出会话 JSONL（客户2）')}
+            </Button>
+          </Space>
+          {stats ? (
+            <Descriptions
+              align='center'
+              size='small'
+              data={[
+                { key: t('采集开启'), value: String(!!stats.enabled) },
+                { key: t('落盘目录'), value: stats.dir || '-' },
+                { key: t('已落盘 call'), value: String(stats.saved ?? 0) },
+                {
+                  key: t('磁盘 session 数'),
+                  value: String(stats.disk_session_count ?? 0),
+                },
+                {
+                  key: t('磁盘 call 数'),
+                  value: String(stats.disk_call_count ?? 0),
+                },
+                {
+                  key: t('拒收总数'),
+                  value: String(stats.rejected_total ?? 0),
+                },
+                {
+                  key: t('已打包段数'),
+                  value: String(stats.sellable_count ?? 0),
+                },
+                {
+                  key: t('打包开启'),
+                  value: String(!!stats.pack_enabled),
+                },
+              ]}
+            />
+          ) : (
+            <Typography.Text type='tertiary'>
+              {t('暂无统计数据')}
+            </Typography.Text>
+          )}
+          {exportResult ? (
+            <Banner
+              type='success'
+              style={{ marginTop: 12 }}
+              closeIcon={null}
+              description={
+                <Space vertical align='start' spacing={2}>
+                  <Typography.Text>
+                    {t('批次')}: {exportResult.batch}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t('导出')}: {exportResult.exported} / {t('拒收')}:{' '}
+                    {exportResult.rejected} / {t('call 数')}:{' '}
+                    {exportResult.call_count}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t('zip 路径')}: {exportResult.zip_path}
+                  </Typography.Text>
+                </Space>
+              }
+            />
+          ) : null}
+        </div>
       </Spin>
     </>
   );
