@@ -14,6 +14,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/trajectory"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/reasoning"
 	"github.com/QuantumNous/new-api/types"
@@ -180,6 +181,13 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		if common.DebugEnabled {
 			println("requestBody: ", string(jsonData))
 		}
+
+		// 轨迹采集 hook(a)：注入(可选) + 建采集上下文。仅原生 Claude 链路；非透传分支拿得到最终 jsonData。
+		// 完全旁路：trajectory 内部判门禁，未开启/不命中时原样返回 jsonData。
+		if info.RelayFormat == types.RelayFormatClaude {
+			jsonData = trajectory.BeforeForward(c, info.OriginModelName, extractTrajectoryEffort(request), info.IsStream, jsonData)
+		}
+
 		requestBody = bytes.NewBuffer(jsonData)
 	}
 
@@ -211,4 +219,19 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 
 	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), nil)
 	return nil
+}
+
+// extractTrajectoryEffort 从 ClaudeRequest.OutputConfig（{"effort":"..."}）取 thinking effort，
+// 供轨迹采集落盘与客户1 打包的 effort 白名单判定。
+func extractTrajectoryEffort(request *dto.ClaudeRequest) string {
+	if request == nil || len(request.OutputConfig) == 0 {
+		return ""
+	}
+	var oc struct {
+		Effort string `json:"effort"`
+	}
+	if err := common.Unmarshal(request.OutputConfig, &oc); err != nil {
+		return ""
+	}
+	return oc.Effort
 }

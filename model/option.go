@@ -52,6 +52,14 @@ func InitOptionMap() {
 	common.OptionMap["DrawingEnabled"] = strconv.FormatBool(common.DrawingEnabled)
 	common.OptionMap["TaskEnabled"] = strconv.FormatBool(common.TaskEnabled)
 	common.OptionMap["DataExportEnabled"] = strconv.FormatBool(common.DataExportEnabled)
+	// 轨迹采集（Trajectory Collection）7 个开关，默认全关 = 零影响。
+	common.OptionMap["trajectory_collection_enabled"] = "false"
+	common.OptionMap["trajectory_admin_only"] = "true"
+	common.OptionMap["trajectory_collect_all_models"] = "false"
+	common.OptionMap["trajectory_allowed_models"] = "claude-opus-4-6,claude-opus-4-7"
+	common.OptionMap["trajectory_allowed_efforts"] = "high,xhigh,max"
+	common.OptionMap["trajectory_auto_pack_enabled"] = "false"
+	common.OptionMap["trajectory_inject_enabled"] = "false"
 	common.OptionMap["ChannelDisableThreshold"] = strconv.FormatFloat(common.ChannelDisableThreshold, 'f', -1, 64)
 	common.OptionMap["EmailDomainRestrictionEnabled"] = strconv.FormatBool(common.EmailDomainRestrictionEnabled)
 	common.OptionMap["EmailAliasRestrictionEnabled"] = strconv.FormatBool(common.EmailAliasRestrictionEnabled)

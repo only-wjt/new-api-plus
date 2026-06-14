@@ -146,6 +146,13 @@ const defaultOperationsSettings: OperationsSettings = {
   'surprise_day_setting.settlement_minute': 0,
   'surprise_day_setting.timezone': 'Asia/Shanghai',
   'surprise_day_setting.exclude_user_ids': '',
+  trajectory_collection_enabled: false,
+  trajectory_admin_only: true,
+  trajectory_collect_all_models: false,
+  trajectory_allowed_models: '',
+  trajectory_allowed_efforts: '',
+  trajectory_auto_pack_enabled: false,
+  trajectory_inject_enabled: false,
 }
 
 export function OperationsSettings() {
@@ -180,6 +187,7 @@ export function OperationsSettings() {
     | 'concurrency'
     | 'time-dynamic-ratio'
     | 'surprise-day'
+    | 'trajectory'
   const sectionContent = getOperationsSectionContent(
     activeSection,
     settings,
