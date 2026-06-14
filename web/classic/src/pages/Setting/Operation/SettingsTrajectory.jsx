@@ -69,32 +69,28 @@ export default function SettingsTrajectory(props) {
 
   async function fetchModels() {
     const collected = new Set();
-    // 1) 渠道实际启用的模型（abilities）
+    // 1) 首选：模型广场（/api/pricing，与「模型广场」页同源，data[].model_name）
     try {
-      const res = await API.get('/api/channel/models_enabled');
+      const res = await API.get('/api/pricing');
       const { success, data } = res.data || {};
       if (success && Array.isArray(data)) {
         data.forEach((m) => {
-          const s = (typeof m === 'string' ? m : m.id || '').trim();
+          const s = (m?.model_name || '').trim();
           if (s) collected.add(s);
         });
       }
     } catch (e) {
       /* 静默 */
     }
-    // 2) 兜底：用户可见模型（模型广场，channelId2Models 扁平化）
+    // 2) 兜底：渠道实际启用的模型（abilities）
     if (collected.size === 0) {
       try {
-        const res = await API.get('/api/models');
+        const res = await API.get('/api/channel/models_enabled');
         const { success, data } = res.data || {};
-        if (success && data && typeof data === 'object') {
-          Object.values(data).forEach((arr) => {
-            if (Array.isArray(arr)) {
-              arr.forEach((m) => {
-                const s = String(m).trim();
-                if (s) collected.add(s);
-              });
-            }
+        if (success && Array.isArray(data)) {
+          data.forEach((m) => {
+            const s = (typeof m === 'string' ? m : m.id || '').trim();
+            if (s) collected.add(s);
           });
         }
       } catch (e) {
@@ -119,7 +115,9 @@ export default function SettingsTrajectory(props) {
     // 当前已选但不在列表里的值也补进选项，避免显示丢失
     csvToArr(inputs.trajectory_allowed_models).forEach((s) => collected.add(s));
     setModelOptions(
-      Array.from(collected).map((id) => ({ key: id, label: id, value: id })),
+      Array.from(collected)
+        .sort((a, b) => a.localeCompare(b))
+        .map((id) => ({ key: id, label: id, value: id })),
     );
   }
 
