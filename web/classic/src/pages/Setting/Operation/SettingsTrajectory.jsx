@@ -25,6 +25,7 @@ import {
   Descriptions,
   Form,
   Row,
+  Select,
   Space,
   Spin,
   Typography,
@@ -45,6 +46,7 @@ export default function SettingsTrajectory(props) {
   const [exporting, setExporting] = useState(false);
   const [stats, setStats] = useState(null);
   const [exportResult, setExportResult] = useState(null);
+  const [modelOptions, setModelOptions] = useState([]);
   const [inputs, setInputs] = useState({
     trajectory_collection_enabled: false,
     trajectory_admin_only: true,
@@ -56,6 +58,30 @@ export default function SettingsTrajectory(props) {
   });
   const refForm = useRef();
   const [inputsRow, setInputsRow] = useState(inputs);
+
+  const csvToArr = (s) =>
+    s
+      ? String(s)
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : [];
+
+  async function fetchModels() {
+    try {
+      const res = await API.get('/api/channel/models');
+      const list = (res.data?.data || [])
+        .map((m) => (m.id || '').trim())
+        .filter(Boolean);
+      // 去重 + 当前已选但不在列表里的值也补进选项，避免显示丢失
+      const merged = Array.from(
+        new Set([...list, ...csvToArr(inputs.trajectory_allowed_models)]),
+      );
+      setModelOptions(merged.map((id) => ({ key: id, label: id, value: id })));
+    } catch (e) {
+      // 静默：拉不到模型列表仍可手动输入
+    }
+  }
 
   function onSubmit() {
     const updateArray = compareObjects(inputs, inputsRow);
@@ -141,6 +167,7 @@ export default function SettingsTrajectory(props) {
 
   useEffect(() => {
     fetchStats();
+    fetchModels();
   }, []);
 
   return (
@@ -235,17 +262,36 @@ export default function SettingsTrajectory(props) {
             </Row>
             <Row gutter={16}>
               <Col xs={24} sm={24} md={12} lg={12} xl={12}>
-                <Form.TextArea
-                  label={t('采集模型列表')}
-                  extraText={t('英文逗号分隔，子串匹配。仅"采集所有模型"关闭时生效')}
-                  placeholder={'claude-opus-4-6,claude-opus-4-7'}
-                  field={'trajectory_allowed_models'}
-                  onChange={(value) =>
-                    setInputs({ ...inputs, trajectory_allowed_models: value })
+                <div
+                  style={{ marginBottom: 4, fontWeight: 600, fontSize: 14 }}
+                >
+                  {t('采集模型列表')}
+                </div>
+                <Select
+                  multiple
+                  filter
+                  allowCreate
+                  defaultActiveFirstOption={false}
+                  style={{ width: '100%' }}
+                  placeholder={t('从可用模型中勾选，或输入回车添加自定义')}
+                  optionList={modelOptions}
+                  value={csvToArr(inputs.trajectory_allowed_models)}
+                  onChange={(vals) =>
+                    setInputs({
+                      ...inputs,
+                      trajectory_allowed_models: (vals || []).join(','),
+                    })
                   }
-                  style={{ fontFamily: 'JetBrains Mono, Consolas' }}
-                  autosize={{ minRows: 2, maxRows: 6 }}
                 />
+                <div
+                  style={{
+                    marginTop: 4,
+                    color: 'var(--semi-color-text-2)',
+                    fontSize: 12,
+                  }}
+                >
+                  {t('从可用模型勾选，子串匹配。仅"采集所有模型"关闭时生效')}
+                </div>
               </Col>
               <Col xs={24} sm={24} md={12} lg={12} xl={12}>
                 <Form.TextArea
