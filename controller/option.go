@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service/trajectory"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/console_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -345,6 +346,10 @@ func UpdateOption(c *gin.Context) {
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	// 轨迹采集开关变更后，立即失效其 5s 设置缓存（不调最多 5s 自然过期）。
+	if strings.HasPrefix(option.Key, "trajectory_") {
+		trajectory.InvalidateSettingsCache()
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

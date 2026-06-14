@@ -31,6 +31,7 @@ import SettingsSurpriseDay from '../../pages/Setting/Operation/SettingsSurpriseD
 import SettingsMaintenance from '../../pages/Setting/Operation/SettingsMaintenance';
 import SettingsTimeDynamicRatio from '../../pages/Setting/Operation/SettingsTimeDynamicRatio';
 import SettingsConcurrency from '../../pages/Setting/Operation/SettingsConcurrency';
+import SettingsTrajectory from '../../pages/Setting/Operation/SettingsTrajectory';
 import { API, showError, toBoolean } from '../../helpers';
 
 const OperationSetting = () => {
@@ -124,6 +125,15 @@ const OperationSetting = () => {
 
     /* 令牌设置 */
     'token_setting.max_user_tokens': 1000,
+
+    /* 轨迹采集设置 */
+    trajectory_collection_enabled: false,
+    trajectory_admin_only: true,
+    trajectory_collect_all_models: false,
+    trajectory_allowed_models: '',
+    trajectory_allowed_efforts: '',
+    trajectory_auto_pack_enabled: false,
+    trajectory_inject_enabled: false,
   });
 
   let [loading, setLoading] = useState(false);
@@ -204,6 +214,10 @@ const OperationSetting = () => {
         {/* 用户并发限制 */}
         <Card style={{ marginTop: '10px' }}>
           <SettingsConcurrency />
+        </Card>
+        {/* 轨迹采集设置 */}
+        <Card style={{ marginTop: '10px' }}>
+          <SettingsTrajectory options={inputs} refresh={onRefresh} />
         </Card>
         {/* 签到设置 */}
         <Card style={{ marginTop: '10px' }}>

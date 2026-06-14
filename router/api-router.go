@@ -244,6 +244,12 @@ func SetApiRouter(router *gin.Engine) {
 			ratioSyncRoute.GET("/channels", controller.GetSyncableChannels)
 			ratioSyncRoute.POST("/fetch", controller.FetchUpstreamRatios)
 		}
+		trajectoryRoute := apiRouter.Group("/trajectory")
+		trajectoryRoute.Use(middleware.AdminAuth())
+		{
+			trajectoryRoute.GET("/stats", controller.TrajectoryStats)
+			trajectoryRoute.POST("/export", controller.TrajectoryExport)
+		}
 		channelRoute := apiRouter.Group("/channel")
 		channelRoute.Use(middleware.AdminAuth())
 		{

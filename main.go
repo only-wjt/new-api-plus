@@ -23,6 +23,7 @@ import (
 	"github.com/QuantumNous/new-api/relay"
 	"github.com/QuantumNous/new-api/router"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/trajectory"
 	_ "github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
@@ -368,6 +369,9 @@ func InitResources() error {
 
 	// Initialize options, should after model.InitDB()
 	model.InitOptionMap()
+
+	// 初始化轨迹采集器（在 option 加载之后，读 TRAJECTORY_DIR；默认全关，零影响）
+	trajectory.Init()
 
 	// 清理旧的磁盘缓存文件
 	common.CleanupOldCacheFiles()

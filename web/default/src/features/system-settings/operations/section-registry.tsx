@@ -29,6 +29,7 @@ import { createSectionRegistry } from '../utils/section-registry'
 import { ConcurrencySection } from './concurrency-section'
 import { SurpriseDaySection } from './surprise-day-section'
 import { TimeDynamicRatioSection } from './time-dynamic-ratio-section'
+import { TrajectorySection } from './trajectory-section'
 
 const OPERATIONS_SECTIONS = [
   {
@@ -197,6 +198,25 @@ const OPERATIONS_SECTIONS = [
             settings['surprise_day_setting.timezone'],
           'surprise_day_setting.exclude_user_ids':
             settings['surprise_day_setting.exclude_user_ids'],
+        }}
+      />
+    ),
+  },
+  {
+    id: 'trajectory',
+    titleKey: 'Trajectory Collection',
+    descriptionKey: 'Configure trajectory data collection and export',
+    build: (settings: OperationsSettings) => (
+      <TrajectorySection
+        defaultValues={{
+          trajectory_collection_enabled: settings.trajectory_collection_enabled,
+          trajectory_admin_only: settings.trajectory_admin_only,
+          trajectory_collect_all_models:
+            settings.trajectory_collect_all_models,
+          trajectory_allowed_models: settings.trajectory_allowed_models,
+          trajectory_allowed_efforts: settings.trajectory_allowed_efforts,
+          trajectory_auto_pack_enabled: settings.trajectory_auto_pack_enabled,
+          trajectory_inject_enabled: settings.trajectory_inject_enabled,
         }}
       />
     ),

@@ -20,6 +20,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relay/reasonmap"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/trajectory"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/reasoning"
 	"github.com/QuantumNous/new-api/types"
@@ -868,6 +869,8 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 			}
 		}
 		helper.ClaudeChunkData(c, claudeResponse, data)
+		// 轨迹采集 hook(b)：累积发给客户端的最终 SSE event（纯内存）。
+		trajectory.AppendStreamEvent(c, data)
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
 		response := StreamResponseClaude2OpenAI(&claudeResponse)
 
@@ -941,6 +944,14 @@ func ClaudeStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.
 	}
 
 	HandleStreamFinalResponse(c, info, claudeInfo)
+	// 轨迹采集 hook(c)：流读完后重组完整 Anthropic message 并异步落盘。仅原生 Claude 链路。
+	if info.RelayFormat == types.RelayFormatClaude {
+		var trajReqID string
+		if resp != nil {
+			trajReqID = resp.Header.Get("x-request-id")
+		}
+		trajectory.SubmitStream(c, trajReqID)
+	}
 	return claudeInfo.Usage, nil
 }
 
@@ -978,6 +989,13 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		}
 	case types.RelayFormatClaude:
 		responseData = data
+		// 轨迹采集 hook(d)：用上游完整原生 body 异步落盘。
+		// 注意 httpResp 可能为 nil（如 AWS Bedrock 路径 relay-aws.go 传 nil），需防御。
+		var trajReqID string
+		if httpResp != nil {
+			trajReqID = httpResp.Header.Get("x-request-id")
+		}
+		trajectory.SubmitNonStream(c, trajReqID, data)
 	}
 
 	if claudeResponse.Usage != nil && claudeResponse.Usage.ServerToolUse != nil && claudeResponse.Usage.ServerToolUse.WebSearchRequests > 0 {

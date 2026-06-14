@@ -323,6 +323,13 @@ export type OperationsSettings = {
   'surprise_day_setting.settlement_minute': number
   'surprise_day_setting.timezone': string
   'surprise_day_setting.exclude_user_ids': string
+  trajectory_collection_enabled: boolean
+  trajectory_admin_only: boolean
+  trajectory_collect_all_models: boolean
+  trajectory_allowed_models: string
+  trajectory_allowed_efforts: string
+  trajectory_auto_pack_enabled: boolean
+  trajectory_inject_enabled: boolean
 }
 
 export type SecuritySettings = {
