@@ -69,10 +69,15 @@ export default function SettingsTrajectory(props) {
 
   async function fetchModels() {
     try {
-      const res = await API.get('/api/channel/models');
-      const list = (res.data?.data || [])
-        .map((m) => (m.id || '').trim())
-        .filter(Boolean);
+      const res = await API.get('/api/channel/models_enabled');
+      const { success, data } = res.data || {};
+      let list = [];
+      if (success && Array.isArray(data)) {
+        list = data
+          .map((m) => (typeof m === 'string' ? m : m.id || ''))
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
       // 去重 + 当前已选但不在列表里的值也补进选项，避免显示丢失
       const merged = Array.from(
         new Set([...list, ...csvToArr(inputs.trajectory_allowed_models)]),
