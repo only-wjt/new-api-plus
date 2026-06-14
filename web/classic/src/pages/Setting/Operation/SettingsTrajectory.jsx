@@ -32,6 +32,7 @@ import {
 import {
   compareObjects,
   API,
+  selectFilter,
   showError,
   showSuccess,
   showWarning,
@@ -356,7 +357,7 @@ export default function SettingsTrajectory(props) {
                   field={'_models_select'}
                   noLabel
                   multiple
-                  filter
+                  filter={selectFilter}
                   allowCreate
                   autoClearSearchValue={false}
                   searchPosition='dropdown'
