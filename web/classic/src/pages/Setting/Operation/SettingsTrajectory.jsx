@@ -25,7 +25,6 @@ import {
   Descriptions,
   Form,
   Row,
-  Select,
   Space,
   Spin,
   Typography,
@@ -56,6 +55,7 @@ export default function SettingsTrajectory(props) {
     trajectory_allowed_efforts: '',
     trajectory_auto_pack_enabled: false,
     trajectory_inject_enabled: false,
+    _models_select: [], // 仅 UI：模型多选数组，提交时映射为 trajectory_allowed_models(CSV)
   });
   const refForm = useRef();
   const [inputsRow, setInputsRow] = useState(inputs);
@@ -149,11 +149,14 @@ export default function SettingsTrajectory(props) {
 
   function onSubmit() {
     const updateArray = compareObjects(inputs, inputsRow);
-    if (!updateArray.length) return showWarning(t('你似乎并没有修改什么'));
-    const requestQueue = updateArray.map((item) => {
+    const filtered = updateArray.filter((item) => item.key !== '_models_select');
+    if (!filtered.length) return showWarning(t('你似乎并没有修改什么'));
+    const requestQueue = filtered.map((item) => {
       let value = '';
       if (typeof inputs[item.key] === 'boolean') {
         value = String(inputs[item.key]);
+      } else if (Array.isArray(inputs[item.key])) {
+        value = inputs[item.key].join(',');
       } else {
         value = inputs[item.key];
       }
@@ -224,6 +227,9 @@ export default function SettingsTrajectory(props) {
         currentInputs[key] = props.options[key];
       }
     }
+    currentInputs._models_select = csvToArr(
+      currentInputs.trajectory_allowed_models || '',
+    );
     setInputs(currentInputs);
     setInputsRow(structuredClone(currentInputs));
     refForm.current.setValues(currentInputs);
@@ -339,18 +345,22 @@ export default function SettingsTrajectory(props) {
                     {t('刷新模型')}
                   </Button>
                 </div>
-                <Select
+                <Form.Select
+                  field={'_models_select'}
+                  noLabel
                   multiple
                   filter
                   allowCreate
+                  autoClearSearchValue={false}
+                  searchPosition='dropdown'
                   defaultActiveFirstOption={false}
                   style={{ width: '100%' }}
                   placeholder={t('从可用模型中勾选，或输入回车添加自定义')}
                   optionList={modelOptions}
-                  value={csvToArr(inputs.trajectory_allowed_models)}
                   onChange={(vals) =>
                     setInputs({
                       ...inputs,
+                      _models_select: vals || [],
                       trajectory_allowed_models: (vals || []).join(','),
                     })
                   }
