@@ -68,24 +68,59 @@ export default function SettingsTrajectory(props) {
       : [];
 
   async function fetchModels() {
+    const collected = new Set();
+    // 1) 渠道实际启用的模型（abilities）
     try {
       const res = await API.get('/api/channel/models_enabled');
       const { success, data } = res.data || {};
-      let list = [];
       if (success && Array.isArray(data)) {
-        list = data
-          .map((m) => (typeof m === 'string' ? m : m.id || ''))
-          .map((s) => s.trim())
-          .filter(Boolean);
+        data.forEach((m) => {
+          const s = (typeof m === 'string' ? m : m.id || '').trim();
+          if (s) collected.add(s);
+        });
       }
-      // 去重 + 当前已选但不在列表里的值也补进选项，避免显示丢失
-      const merged = Array.from(
-        new Set([...list, ...csvToArr(inputs.trajectory_allowed_models)]),
-      );
-      setModelOptions(merged.map((id) => ({ key: id, label: id, value: id })));
     } catch (e) {
-      // 静默：拉不到模型列表仍可手动输入
+      /* 静默 */
     }
+    // 2) 兜底：用户可见模型（模型广场，channelId2Models 扁平化）
+    if (collected.size === 0) {
+      try {
+        const res = await API.get('/api/models');
+        const { success, data } = res.data || {};
+        if (success && data && typeof data === 'object') {
+          Object.values(data).forEach((arr) => {
+            if (Array.isArray(arr)) {
+              arr.forEach((m) => {
+                const s = String(m).trim();
+                if (s) collected.add(s);
+              });
+            }
+          });
+        }
+      } catch (e) {
+        /* 静默 */
+      }
+    }
+    // 3) 再兜底：静态预置目录
+    if (collected.size === 0) {
+      try {
+        const res = await API.get('/api/channel/models');
+        const { data } = res.data || {};
+        if (Array.isArray(data)) {
+          data.forEach((m) => {
+            const s = (m.id || '').trim();
+            if (s) collected.add(s);
+          });
+        }
+      } catch (e) {
+        /* 静默 */
+      }
+    }
+    // 当前已选但不在列表里的值也补进选项，避免显示丢失
+    csvToArr(inputs.trajectory_allowed_models).forEach((s) => collected.add(s));
+    setModelOptions(
+      Array.from(collected).map((id) => ({ key: id, label: id, value: id })),
+    );
   }
 
   function onSubmit() {
