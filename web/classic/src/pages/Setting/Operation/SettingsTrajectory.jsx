@@ -33,7 +33,6 @@ import {
 import {
   compareObjects,
   API,
-  selectFilter,
   showError,
   showSuccess,
   showWarning,
@@ -360,7 +359,7 @@ export default function SettingsTrajectory(props) {
         {/* 模型多选：纯受控 Select，放在 Form 外，避免受控 Form 干扰下拉渲染 */}
         <div style={{ padding: '0 16px', marginBottom: 16 }}>
           <div style={{ marginBottom: 4, fontWeight: 600, fontSize: 14 }}>
-            {t('采集模型列表')}
+            {t('采集模型列表')}（{t('可选')} {modelOptions.length}）
             <Button
               size='small'
               theme='borderless'
@@ -372,13 +371,8 @@ export default function SettingsTrajectory(props) {
           </div>
           <Select
             multiple
-            filter={selectFilter}
-            allowCreate
-            autoClearSearchValue={false}
-            searchPosition='dropdown'
             style={{ width: '100%', maxWidth: 680 }}
-            placeholder={t('从可用模型中勾选，或输入回车添加自定义')}
-            optionList={modelOptions}
+            placeholder={t('从可用模型中勾选')}
             value={csvToArr(inputs.trajectory_allowed_models)}
             onChange={(vals) =>
               setInputs({
@@ -386,7 +380,13 @@ export default function SettingsTrajectory(props) {
                 trajectory_allowed_models: (vals || []).join(','),
               })
             }
-          />
+          >
+            {modelOptions.map((o) => (
+              <Select.Option key={o.value} value={o.value}>
+                {o.label}
+              </Select.Option>
+            ))}
+          </Select>
           <div
             style={{
               marginTop: 4,
