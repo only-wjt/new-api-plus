@@ -32,6 +32,7 @@ import SettingsMaintenance from '../../pages/Setting/Operation/SettingsMaintenan
 import SettingsTimeDynamicRatio from '../../pages/Setting/Operation/SettingsTimeDynamicRatio';
 import SettingsConcurrency from '../../pages/Setting/Operation/SettingsConcurrency';
 import SettingsTrajectory from '../../pages/Setting/Operation/SettingsTrajectory';
+import SettingsRegionBlock from '../../pages/Setting/Operation/SettingsRegionBlock';
 import { API, showError, toBoolean } from '../../helpers';
 
 const OperationSetting = () => {
@@ -218,6 +219,10 @@ const OperationSetting = () => {
         {/* 轨迹采集设置 */}
         <Card style={{ marginTop: '10px' }}>
           <SettingsTrajectory options={inputs} refresh={onRefresh} />
+        </Card>
+        {/* 地区访问限制 */}
+        <Card style={{ marginTop: '10px' }}>
+          <SettingsRegionBlock />
         </Card>
         {/* 签到设置 */}
         <Card style={{ marginTop: '10px' }}>

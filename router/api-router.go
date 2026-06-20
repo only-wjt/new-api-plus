@@ -176,6 +176,13 @@ func SetApiRouter(router *gin.Engine) {
 			maintenanceRoute.POST("/disable", controller.DisableMaintenance)
 		}
 
+		regionBlockRoute := apiRouter.Group("/region-block")
+		regionBlockRoute.Use(middleware.RootAuth())
+		{
+			regionBlockRoute.GET("/", controller.GetRegionBlockStatus)
+			regionBlockRoute.PUT("/", controller.UpdateRegionBlockStatus)
+		}
+
 		timeDynamicRatioRoute := apiRouter.Group("/time-dynamic-ratio")
 		timeDynamicRatioRoute.Use(middleware.RootAuth())
 		{

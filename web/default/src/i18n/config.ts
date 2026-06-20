@@ -49,7 +49,9 @@ i18n
       escapeValue: false, // not needed for react as it escapes by default
     },
     detection: {
-      order: ['localStorage', 'navigator'],
+      // 默认英文：新访客（无 localStorage）不再依据浏览器语言，直接落到 fallbackLng=en；
+      // 用户手动切换后写入 localStorage 并记住。
+      order: ['localStorage'],
       caches: ['localStorage'],
     },
   })

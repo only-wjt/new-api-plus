@@ -45,8 +45,14 @@ i18n
       ja: jaTranslation,
       vi: viTranslation,
     },
-    fallbackLng: 'zh-CN',
+    fallbackLng: 'en',
     nsSeparator: false,
+    // 默认英文：新访客（无 localStorage/cookie）不再依据浏览器语言，直接落到 fallbackLng=en；
+    // 用户手动切换后写入 localStorage 并记住。
+    detection: {
+      order: ['localStorage', 'cookie'],
+      caches: ['localStorage'],
+    },
     interpolation: {
       escapeValue: false,
     },
