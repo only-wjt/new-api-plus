@@ -71,9 +71,12 @@ type TrajectoryCollector struct {
 	enabled     bool
 	mu          sync.Mutex // 保护 all_calls.jsonl 追加与 manifest 读改写
 	redact      bool
-	startedAt   time.Time  // 进程启动（采集器创建）时刻，用于 stats
-	packEnabled bool       // 启动时是否开启自动打包（仅用于日志/stats 兜底）
-	packMu      sync.Mutex // 保护 pack_state.json 读改写 / 同 sid 段切分
+	startedAt   time.Time     // 进程启动（采集器创建）时刻，用于 stats
+	packEnabled bool          // 启动时是否开启自动打包（仅用于日志/stats 兜底）
+	packMu      sync.Mutex    // 保护 pack_state.json 读改写 / 同 sid 段切分
+	writeSem    chan struct{} // 落盘并发信号量：限制同时在飞的 write goroutine 数，防 body 堆积 OOM
+
+	statDropped atomic.Int64 // 因落盘并发超限被丢弃的样本数
 
 	// 运行时统计计数器（atomic，本进程累计；跨重启清零，磁盘累计另从 manifest 读）。
 	statEvaluated       atomic.Int64
@@ -112,11 +115,31 @@ func Init() {
 		enabled:   true,
 		redact:    true,
 		startedAt: time.Now().UTC(),
+		writeSem:  make(chan struct{}, trajectoryWriteConcurrency()),
 	}
 	tc.packEnabled = GetSettings().AutoPackEnabled
 	globalCollector = tc
 	applyTrajectoryMemLimit()
 	tlog("collector ready, output dir=%s", dir)
+}
+
+// trajectoryWriteConcurrency 落盘并发上限（在飞 write goroutine 数）。
+// 由 TRAJECTORY_WRITE_CONCURRENCY 调整，默认 32。每个 in-flight goroutine 持有 req+resp 两份
+// body 拷贝（超长会话各数 MB），不限制则高并发下大量大 body 常驻内存。
+func trajectoryWriteConcurrency() int {
+	const def = 32
+	raw := strings.TrimSpace(os.Getenv("TRAJECTORY_WRITE_CONCURRENCY"))
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return def
+	}
+	if n > 1024 {
+		n = 1024
+	}
+	return n
 }
 
 // applyTrajectoryMemLimit 按环境变量 TRAJECTORY_MEM_LIMIT_MB 设置 Go 软内存上限（GOMEMLIMIT），
@@ -227,6 +250,16 @@ func (tc *TrajectoryCollector) Submit(cap *trajectoryCapture, responseData []byt
 		tlog("reject sample: session=%s reason=%s", cap.sessionID, reason)
 		return
 	}
+	// 落盘并发闸：超限时直接丢弃本样本（旁路系统，丢采集可接受，绝不能拖垮主服务/堆积大 body）。
+	// 在拷贝 body 之前抢占，避免过载时白白复制数 MB。
+	select {
+	case tc.writeSem <- struct{}{}:
+		// 取得令牌，继续
+	default:
+		tc.statDropped.Add(1)
+		return
+	}
+
 	reqCopy := make([]byte, len(cap.requestBody))
 	copy(reqCopy, cap.requestBody)
 	respCopy := make([]byte, len(responseData))
@@ -248,6 +281,7 @@ func (tc *TrajectoryCollector) Submit(cap *trajectoryCapture, responseData []byt
 
 	go func() {
 		defer func() {
+			<-tc.writeSem // 释放令牌
 			if r := recover(); r != nil {
 				tlog("panic while writing trajectory: %v", r)
 			}
@@ -621,6 +655,7 @@ type TrajectoryStats struct {
 	Submitted      int64 `json:"submitted"`
 	Saved          int64 `json:"saved"`
 	SaveFailed     int64 `json:"save_failed"`
+	Dropped        int64 `json:"dropped"`
 	StreamSaved    int64 `json:"stream_saved"`
 	NonStreamSaved int64 `json:"non_stream_saved"`
 
@@ -679,6 +714,7 @@ func (tc *TrajectoryCollector) Stats() TrajectoryStats {
 		Submitted:                  tc.statSubmitted.Load(),
 		Saved:                      saved,
 		SaveFailed:                 tc.statSaveFailed.Load(),
+		Dropped:                    tc.statDropped.Load(),
 		StreamSaved:                tc.statStreamSaved.Load(),
 		NonStreamSaved:             tc.statNonStreamSaved.Load(),
 		EndTurnSaved:               tc.statEndTurnSaved.Load(),
