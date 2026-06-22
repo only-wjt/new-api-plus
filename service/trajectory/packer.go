@@ -38,6 +38,11 @@ var (
 // 客户1 专属模型过滤：只打 opus-4-6 的段（与全局采集列表解耦）。
 var trajectoryCallLevelModelMarkers = []string{"opus-4-6"}
 
+// packMaxWindowCalls 自动打包单个待判窗口的硬上限（call 数）。
+// 防止超长会话（Claude Code 每个 call 内嵌完整历史，磁盘 ~O(N²)）反复全量读入内存导致 OOM。
+// 超过则跳过该 session 的自动打包并标记 Skip，留待管理员手动导出。
+const packMaxWindowCalls = 200
+
 // packState pack_state.json 的结构。
 type packState struct {
 	UpdatedAt string                      `json:"updated_at"`
@@ -48,6 +53,11 @@ type packSessionState struct {
 	PackedSegments []packedSegment `json:"packed_segments,omitempty"`
 	NextStartCall  int             `json:"next_start_call"`
 	LastCheckedAt  string          `json:"last_checked_at,omitempty"`
+
+	// Skip：该 session 已被永久跳过自动打包（非目标模型/effort 或窗口超限），
+	// 后续 tryPackSegment 命中即 return，不再读盘解析。SkipReason 记录原因。
+	Skip       bool   `json:"skip,omitempty"`
+	SkipReason string `json:"skip_reason,omitempty"`
 
 	// v1 兼容字段（仅迁移期使用）
 	Status    string `json:"status,omitempty"`
@@ -84,22 +94,59 @@ func (tc *TrajectoryCollector) tryPackSegment(sid string) {
 	state := tc.loadPackStateLocked()
 	ss := tc.ensureSessionStateLocked(state, sid, len(files))
 
+	// 快速路径 0：已永久跳过的 session，直接 return，不读盘。
+	// 消灭日志里满屏 "effort 不在允许集 (will retry...)" 的反复全量重读（OOM 主因）。
+	if ss.Skip {
+		return
+	}
+
 	startIdx := ss.NextStartCall
 	endIdx := len(files) - 1
 	if startIdx > endIdx {
 		return
 	}
-	segmentFiles := files[startIdx : endIdx+1]
 
-	lastCallData, err := os.ReadFile(segmentFiles[len(segmentFiles)-1])
+	// 快速路径 1：窗口超硬上限 → 跳过该 session 自动打包。
+	// 仅靠文件计数判断，不读任何文件内容，确保超长会话第一次就被拦在重读之前（OOM 主防线）。
+	windowLen := endIdx - startIdx + 1
+	if windowLen > packMaxWindowCalls {
+		ss.Skip = true
+		ss.SkipReason = fmt.Sprintf("window_too_large(%d>%d)", windowLen, packMaxWindowCalls)
+		ss.LastCheckedAt = time.Now().UTC().Format(time.RFC3339)
+		state.Sessions[sid] = ss
+		state.UpdatedAt = ss.LastCheckedAt
+		tc.savePackStateLocked(state)
+		tlog("session skipped for auto-pack: session=%s window=[%d,%d] len=%d exceeds cap=%d (use manual export)",
+			sid, startIdx, endIdx, windowLen, packMaxWindowCalls)
+		return
+	}
+
+	lastFile := files[endIdx]
+
+	// 快速路径 2：只读「最后一个 call」探测末轮是否 end_turn + 模型/effort 是否目标。
+	// 这一步只读 1 个文件，避免对非目标 session 做整窗口 O(N²) 全量读取。
+	lastCallData, err := os.ReadFile(lastFile)
 	if err != nil || !gjson.ValidBytes(lastCallData) {
 		return
 	}
-	lastResp := gjson.GetBytes(lastCallData, "response.response_data")
-	if lastResp.Get("stop_reason").String() != "end_turn" {
+	if gjson.GetBytes(lastCallData, "response.response_data.stop_reason").String() != "end_turn" {
 		return
 	}
 
+	// 模型/effort 预判：非 opus-4-6 或 effort 不在白名单 → 永久跳过该 session。
+	if reason := tc.quickPackEligibility(lastCallData); reason != "" {
+		ss.Skip = true
+		ss.SkipReason = reason
+		ss.LastCheckedAt = time.Now().UTC().Format(time.RFC3339)
+		state.Sessions[sid] = ss
+		state.UpdatedAt = ss.LastCheckedAt
+		tc.savePackStateLocked(state)
+		tlog("session skipped for auto-pack: session=%s reason=%s (won't retry)", sid, reason)
+		return
+	}
+
+	// ---- 到这里才做较重的整窗口读取（已限定目标模型 + 窗口受控）----
+	segmentFiles := files[startIdx : endIdx+1]
 	calls, parsed := tc.parseSegmentCalls(segmentFiles)
 	if len(calls) == 0 {
 		return
@@ -141,6 +188,32 @@ func (tc *TrajectoryCollector) tryPackSegment(sid string) {
 	tc.lastPackAt.Store(now.Unix())
 	tlog("segment packed (sellable): session=%s seq=%d window=[%d,%d] calls=%d zip=%s",
 		sid, seqNo, startIdx, endIdx, endIdx-startIdx+1, filepath.Base(zipFile))
+}
+
+// quickPackEligibility 仅用最后一个 call 的数据快速判断该 session 是否值得自动打包。
+// 返回空串=值得继续；非空=跳过原因（非目标模型 / effort 不在白名单）。
+// 只解析单文件的两个标量字段，开销极小。
+func (tc *TrajectoryCollector) quickPackEligibility(lastCallData []byte) string {
+	model := strings.ToLower(gjson.GetBytes(lastCallData, "request.model").String())
+	matchedModel := false
+	for _, m := range trajectoryCallLevelModelMarkers {
+		m = strings.ToLower(strings.TrimSpace(m))
+		if m != "" && strings.Contains(model, m) {
+			matchedModel = true
+			break
+		}
+	}
+	if !matchedModel {
+		return "model_not_target"
+	}
+
+	effort := strings.ToLower(strings.TrimSpace(gjson.GetBytes(lastCallData, "thinking_effort").String()))
+	for _, allowed := range tc.settings(context.Background()).AllowedEfforts {
+		if effort == strings.ToLower(strings.TrimSpace(allowed)) {
+			return ""
+		}
+	}
+	return "effort_not_allowed"
 }
 
 // listSessionCallFiles 列出 session 目录下所有 *.json，按文件名（时间戳）排序。

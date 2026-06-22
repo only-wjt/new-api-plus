@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -113,7 +115,28 @@ func Init() {
 	}
 	tc.packEnabled = GetSettings().AutoPackEnabled
 	globalCollector = tc
+	applyTrajectoryMemLimit()
 	tlog("collector ready, output dir=%s", dir)
+}
+
+// applyTrajectoryMemLimit 按环境变量 TRAJECTORY_MEM_LIMIT_MB 设置 Go 软内存上限（GOMEMLIMIT），
+// 让运行时在接近上限时更积极 GC，兜底防止采集/打包把堆推到极高水位。
+// 未设置或非法时不改动（保持默认行为）。若进程已通过 GOMEMLIMIT 环境变量设置则不覆盖。
+func applyTrajectoryMemLimit() {
+	if strings.TrimSpace(os.Getenv("GOMEMLIMIT")) != "" {
+		return
+	}
+	raw := strings.TrimSpace(os.Getenv("TRAJECTORY_MEM_LIMIT_MB"))
+	if raw == "" {
+		return
+	}
+	mb, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || mb <= 0 {
+		return
+	}
+	limit := mb * 1024 * 1024
+	debug.SetMemoryLimit(limit)
+	tlog("GOMEMLIMIT set to %d MiB via TRAJECTORY_MEM_LIMIT_MB", mb)
 }
 
 // Get 返回采集器单例（未初始化返回 nil）。
