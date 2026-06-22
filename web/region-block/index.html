@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Service Not Available in Your Region</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg-2: #121a33;
+      --card: rgba(255, 255, 255, 0.04);
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #e8ecf4;
+      --muted: #97a0b8;
+      --accent: #5b8cff;
+      --accent-soft: rgba(91, 140, 255, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        Helvetica, Arial, "Inter", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at 50% -10%, #1c2747 0%, transparent 60%),
+        radial-gradient(900px 500px at 90% 110%, #18213d 0%, transparent 55%),
+        linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 顶部站点名 + 语言切换 */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 650;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .brand .logo {
+      width: 28px; height: 28px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #5b8cff, #8a6bff);
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+      box-shadow: 0 6px 16px -6px rgba(91, 140, 255, 0.7);
+    }
+
+    .lang {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(8px);
+    }
+
+    .lang button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 7px 14px;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s;
+      font-family: inherit;
+    }
+
+    .lang button.active {
+      color: #fff;
+      background: var(--accent-soft);
+    }
+
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 48px 40px 40px;
+      text-align: center;
+      backdrop-filter: blur(14px);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.05) inset,
+        0 30px 80px -20px rgba(0, 0, 0, 0.6);
+      animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .badge {
+      width: 88px; height: 88px;
+      margin: 0 auto 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent-soft);
+      border: 1px solid rgba(91, 140, 255, 0.28);
+      position: relative;
+    }
+
+    .badge::after {
+      content: "";
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 1px solid rgba(91, 140, 255, 0.14);
+      animation: pulse 2.6s ease-out infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(1.35); opacity: 0; }
+    }
+
+    .badge svg { width: 44px; height: 44px; color: var(--accent); }
+
+    h1 {
+      font-size: 24px;
+      line-height: 1.3;
+      margin: 0 0 12px;
+      letter-spacing: -0.01em;
+      font-weight: 650;
+    }
+
+    p.lead {
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--muted);
+      margin: 0 auto;
+      max-width: 430px;
+    }
+
+    .divider { height: 1px; background: var(--border); margin: 32px 0 24px; }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      justify-content: center;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .code { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; color: var(--text); }
+
+    .footer { margin-top: 28px; font-size: 12px; color: rgba(151, 160, 184, 0.7); }
+    .footer a { color: var(--accent); text-decoration: none; }
+    .footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 480px) {
+      .card { padding: 40px 24px 32px; border-radius: 16px; }
+      h1 { font-size: 21px; }
+      .topbar { padding: 14px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 站点名 + 语言切换（默认英文；用户可切换） -->
+  <div class="topbar">
+    <div class="brand">
+      <span class="logo" id="brand-logo">d</span>
+      <span id="brand-name">douBinGo</span>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button data-lang="en" class="active" onclick="setLang('en')">EN</button>
+      <button data-lang="zh" onclick="setLang('zh')">中文</button>
+    </div>
+  </div>
+
+  <main class="card" role="alert">
+    <div class="badge" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M3 12h18"></path>
+        <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"></path>
+        <path d="M4.5 7.5h15M4.5 16.5h15"></path>
+      </svg>
+    </div>
+
+    <h1 data-i18n="title">This service isn&rsquo;t available in your region</h1>
+    <p class="lead" data-i18n="desc">
+      Access from your current location has been restricted. If you believe this
+      is a mistake, please contact the site administrator.
+    </p>
+
+    <div class="divider"></div>
+
+    <div class="meta">
+      <span class="chip"><span class="dot"></span><span data-i18n="reason">Reason: Regional restriction</span></span>
+      <span class="chip"><span data-i18n="error">Error</span> <span class="code">403</span></span>
+      <span class="chip"><span data-i18n="yourip">Your IP</span>: <span class="code" id="ip">{{CLIENT_IP}}</span></span>
+    </div>
+
+    <div class="footer">
+      <span data-i18n="hint">Please try accessing from a different country or region.</span>
+    </div>
+  </main>
+
+  <script>
+    // 站点名占位：真实部署时由后端用 SystemName 替换 {{SITE_NAME}}。
+    // 若未被替换（如独立预览），回退到演示名。
+    var SITE_NAME = '{{SITE_NAME}}';
+    if (SITE_NAME.charAt(0) === '{') SITE_NAME = 'douBinGo';
+
+    var I18N = {
+      en: {
+        title: "This service isn’t available in your region",
+        desc: "Access from your current location has been restricted. If you believe this is a mistake, please contact the site administrator.",
+        reason: "Reason: Regional restriction",
+        error: "Error",
+        yourip: "Your IP",
+        hint: "Please try accessing from a different country or region."
+      },
+      zh: {
+        title: "本服务在您所在地区暂不可用",
+        desc: "您当前位置的访问已被限制。如果您认为这是误拦，请联系网站管理员。",
+        reason: "原因：地区限制",
+        error: "错误码",
+        yourip: "您的 IP",
+        hint: "请更换国家或地区后再尝试访问。"
+      }
+    };
+
+    function applyBrand() {
+      document.getElementById('brand-name').textContent = SITE_NAME;
+      document.getElementById('brand-logo').textContent =
+        (SITE_NAME || '?').trim().charAt(0).toLowerCase() || 'd';
+    }
+
+    function setLang(lang) {
+      var dict = I18N[lang] || I18N.en;
+      document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+      document.querySelectorAll('[data-i18n]').forEach(function (el) {
+        var key = el.getAttribute('data-i18n');
+        if (dict[key] != null) el.textContent = dict[key];
+      });
+      document.querySelectorAll('.lang button').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-lang') === lang);
+      });
+      try { localStorage.setItem('regionBlockLang', lang); } catch (e) {}
+    }
+
+    (function init() {
+      applyBrand();
+      // 默认英文进入；若用户之前手动切过则记住其选择
+      var saved = null;
+      try { saved = localStorage.getItem('regionBlockLang'); } catch (e) {}
+      setLang(saved || 'en');
+
+      // IP：真实部署由后端把 {{CLIENT_IP}} 替换为访客真实 IP。
+      // 若未被替换（独立预览），用 ipify 回填演示。
+      var el = document.getElementById('ip');
+      if (el.textContent.charAt(0) === '{') {
+        el.textContent = '—';
+        try {
+          fetch('https://api.ipify.org?format=json')
+            .then(function (r) { return r.json(); })
+            .then(function (d) { if (d && d.ip) el.textContent = d.ip; })
+            .catch(function () {});
+        } catch (e) {}
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -95,6 +95,31 @@ export async function testMonitorAlert() {
   return res.data
 }
 
+export type RegionBlockSettingsData = {
+  enabled: boolean
+  countries: string
+  whitelist: string
+  scope: string
+  allow_admin_pass: boolean
+}
+
+export async function getRegionBlockSettings() {
+  const res = await api.get<{
+    success: boolean
+    message: string
+    data: RegionBlockSettingsData
+  }>('/api/region-block/')
+  return res.data
+}
+
+export async function updateRegionBlockSettings(data: RegionBlockSettingsData) {
+  const res = await api.put<{ success: boolean; message: string }>(
+    '/api/region-block/',
+    data
+  )
+  return res.data
+}
+
 const defaultOperationsSettings: OperationsSettings = {
   RetryTimes: 0,
   DefaultCollapseSidebar: false,
@@ -188,6 +213,7 @@ export function OperationsSettings() {
     | 'time-dynamic-ratio'
     | 'surprise-day'
     | 'trajectory'
+    | 'region-block'
   const sectionContent = getOperationsSectionContent(
     activeSection,
     settings,

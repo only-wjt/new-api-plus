@@ -48,6 +48,9 @@ var classicBuildFS embed.FS
 //go:embed web/classic/dist/index.html
 var classicIndexPage []byte
 
+//go:embed web/region-block/index.html
+var regionBlockPage []byte
+
 func main() {
 	startTime := time.Now()
 
@@ -266,6 +269,11 @@ func main() {
 		SameSite: http.SameSiteStrictMode,
 	})
 	server.Use(sessions.Sessions("session", store))
+
+	// 地区访问限制（基于 Cloudflare CF-IPCountry）：挂在 session 之后以便读登录态放行管理员。
+	// 默认关闭，零影响；命中时返回 embed 的拦截页。
+	middleware.SetRegionBlockPage(regionBlockPage)
+	server.Use(middleware.RegionBlockCheck())
 
 	InjectUmamiAnalytics()
 	InjectGoogleAnalytics()

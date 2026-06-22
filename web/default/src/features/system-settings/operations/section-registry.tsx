@@ -27,6 +27,7 @@ import { UpdateCheckerSection } from '../maintenance/update-checker-section'
 import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
 import { ConcurrencySection } from './concurrency-section'
+import { RegionBlockSection } from './region-block-section'
 import { SurpriseDaySection } from './surprise-day-section'
 import { TimeDynamicRatioSection } from './time-dynamic-ratio-section'
 import { TrajectorySection } from './trajectory-section'
@@ -220,6 +221,12 @@ const OPERATIONS_SECTIONS = [
         }}
       />
     ),
+  },
+  {
+    id: 'region-block',
+    titleKey: 'Region access restriction',
+    descriptionKey: 'Block access from selected countries via Cloudflare',
+    build: () => <RegionBlockSection />,
   },
   {
     id: 'update-checker',

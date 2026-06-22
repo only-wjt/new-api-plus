@@ -56,3 +56,4 @@ build-win.log
 new-api-linux-amd64
 new-api-linux-*
 new-api-windows-*
+.claude/plans/myagents/
