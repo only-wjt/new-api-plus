@@ -97,6 +97,20 @@ func (tc *TrajectoryCollector) ExportSessionJSONL(nowUnix int64) (*TrajectoryExp
 	return result, nil
 }
 
+// exportMaxSessionBytes 单个 session 参与导出的体积上限（最后一个 call 文件大小，含完整历史）。
+// 超过则跳过该 session，防止超长会话把整段 messages 数组聚合进内存导致 OOM。
+// 可由 TRAJECTORY_EXPORT_MAX_SESSION_MB 调整，默认 64MiB。
+func exportMaxSessionBytes() int64 {
+	const defMB = 64
+	mb := defMB
+	if raw := strings.TrimSpace(os.Getenv("TRAJECTORY_EXPORT_MAX_SESSION_MB")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			mb = n
+		}
+	}
+	return int64(mb) * 1024 * 1024
+}
+
 // aggregateSession 读取一个 session 的全部 call 文件，聚合成交付记录，并跑 R1–R6。
 func (tc *TrajectoryCollector) aggregateSession(sessionDir, sid string) (*sessionAggregate, string) {
 	files := tc.listSessionCallFiles(sessionDir)
@@ -104,7 +118,13 @@ func (tc *TrajectoryCollector) aggregateSession(sessionDir, sid string) (*sessio
 		return nil, "no_calls"
 	}
 
-	lastData, err := os.ReadFile(files[len(files)-1])
+	lastFile := files[len(files)-1]
+	// 体积守卫：最后一个 call 文件含完整历史，是聚合内存占用的代表。超限跳过该 session。
+	if fi, statErr := os.Stat(lastFile); statErr == nil && fi.Size() > exportMaxSessionBytes() {
+		return nil, "session_too_large"
+	}
+
+	lastData, err := os.ReadFile(lastFile)
 	if err != nil || !gjson.ValidBytes(lastData) {
 		return nil, "bad_last_call"
 	}
