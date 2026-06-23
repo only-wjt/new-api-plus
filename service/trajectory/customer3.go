@@ -8,8 +8,8 @@ package trajectory
 //   - 完全旁路、异步定时执行，绝不阻塞线上接口。
 
 import (
-	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -204,7 +204,7 @@ func (tc *TrajectoryCollector) loadCustomer3State() *customer3State {
 // saveCustomer3State 原子写增量状态。
 func (tc *TrajectoryCollector) saveCustomer3State(st *customer3State) {
 	path := filepath.Join(tc.dir, customer3StateFile)
-	out, err := json.MarshalIndent(st, "", "  ")
+	out, err := common.MarshalNoEscapeIndent(st)
 	if err != nil {
 		return
 	}
@@ -284,6 +284,8 @@ func StartCustomer3ExportTask() {
 }
 
 // copyDir 递归复制目录（仅普通文件，用于原样复制 session 目录）。
+// 用流式 io.Copy，单文件再大也只占固定缓冲，避免超长会话（单 call 文件可达数十 MB）
+// 全量读入内存。
 func copyDir(src, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -301,13 +303,27 @@ func copyDir(src, dst string) error {
 			}
 			continue
 		}
-		data, err := os.ReadFile(sp)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(dp, data, 0o644); err != nil {
+		if err := copyFileStream(sp, dp); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// copyFileStream 流式复制单个文件。
+func copyFileStream(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = out.Close() }()
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	return out.Close()
 }
