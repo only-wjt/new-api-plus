@@ -95,8 +95,7 @@ func TestReassembleAnthropicMessage(t *testing.T) {
 	}
 }
 
-func TestInjectForCollection(t *testing.T) {
-	// adaptive on non-4.7 opus -> enabled + budget; summary appended.
+func TestInjectForCollection(t *testing.T) {	// adaptive on non-4.7 opus -> enabled + budget; summary appended.
 	body := []byte(`{"model":"claude-opus-4-6","thinking":{"type":"adaptive"}}`)
 	out := injectForCollection(body)
 	if gjson.GetBytes(out, "thinking.type").String() != "enabled" {
@@ -123,5 +122,46 @@ func TestValidateSessionR1toR6Reject(t *testing.T) {
 	resp := gjson.Parse(`{"content":[{"type":"text","text":"hello"}]}`)
 	if reason := validateSessionR1toR6(req, msgs, resp); reason == "" {
 		t.Fatal("expected rejection for trivial session")
+	}
+}
+
+func TestSessionHashOpenAI(t *testing.T) {
+	// 顶层 user 字段优先且稳定。
+	withUser := []byte(`{"user":"u-123","messages":[{"role":"user","content":"a"}]}`)
+	h1 := sessionHashOpenAI(withUser)
+	h2 := sessionHashOpenAI([]byte(`{"user":"u-123","messages":[{"role":"user","content":"different"}]}`))
+	if h1 == "" || h1 != h2 {
+		t.Fatalf("top-level user should dominate and be stable: %q vs %q", h1, h2)
+	}
+	// 无 user 时用 system+首条 user 摘要；字符串与数组两种 content 都能取文本。
+	strContent := []byte(`{"messages":[{"role":"system","content":"sys"},{"role":"user","content":"hi"}]}`)
+	arrContent := []byte(`{"messages":[{"role":"system","content":[{"type":"text","text":"sys"}]},{"role":"user","content":[{"type":"text","text":"hi"}]}]}`)
+	if sessionHashOpenAI(strContent) != sessionHashOpenAI(arrContent) {
+		t.Fatal("string and array content with same text should hash equal")
+	}
+	// 空请求返回空串，交给 orUUID 兜底。
+	if sessionHashOpenAI([]byte(`{}`)) != "" {
+		t.Fatal("no signals should return empty")
+	}
+}
+
+func TestPackOpenAIStreamEvents(t *testing.T) {
+	events := []string{
+		`{"choices":[{"delta":{"content":"Hel"}}]}`,
+		`{"choices":[{"delta":{"content":"lo"}}]}`,
+		`[DONE]`, // 应被跳过
+		``,       // 应被跳过
+	}
+	out := packOpenAIStreamEvents(events)
+	root := gjson.ParseBytes(out)
+	if !root.Get("stream").Bool() {
+		t.Fatalf("stream flag missing: %s", out)
+	}
+	arr := root.Get("events").Array()
+	if len(arr) != 2 {
+		t.Fatalf("expected 2 events ([DONE]/empty skipped), got %d: %s", len(arr), out)
+	}
+	if arr[0].Get("choices.0.delta.content").String() != "Hel" {
+		t.Fatalf("first event content wrong: %s", arr[0].Raw)
 	}
 }

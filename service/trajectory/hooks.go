@@ -17,6 +17,12 @@ import (
 // gin.Context 中存放采集上下文的 key。
 const captureKey = "trajectory_capture"
 
+// 采集格式维度：决定下游用 Anthropic 专用管线还是 OpenAI 原样存管线。
+const (
+	formatClaude = "claude"
+	formatOpenAI = "openai"
+)
+
 // trajectoryCapture 单次请求的采集上下文，挂在 gin.Context 上。
 // 同一请求内由单个 goroutine 顺序访问（流式消费 SSE 的循环），无需加锁。
 type trajectoryCapture struct {
@@ -24,6 +30,7 @@ type trajectoryCapture struct {
 	requestID      string
 	model          string
 	thinkingEffort string
+	format         string // formatClaude / formatOpenAI
 	timestamp      time.Time
 	requestBody    []byte
 	streamEvents   []string
@@ -129,12 +136,52 @@ func BeforeForward(c *gin.Context, modelName, effort string, stream bool, body [
 		sessionID:      orUUID(sessionHash(body)),
 		model:          modelName,
 		thinkingEffort: strings.ToLower(strings.TrimSpace(effort)),
+		format:         formatClaude,
 		timestamp:      time.Now().UTC(),
 		requestBody:    reqCopy,
 		stream:         stream,
 	}
 	c.Set(captureKey, cap)
 	return finalBody
+}
+
+// BeforeForwardOpenAI 转发前钩子(a) —— OpenAI 原生格式链路专用。
+// 与 BeforeForward 同构，区别：
+//   - format=openai，下游走 OpenAI 原样存管线（不重组、不做 Anthropic 质检、独立目录）。
+//   - 不调 injectForCollection（那是 Anthropic thinking/system 注入，对 OpenAI 不安全）。
+//   - sessionID 走 sessionHashOpenAI（OpenAI 无 metadata.user_id）。
+// 返回值即原 body（OpenAI 路径不注入），调用方仍以返回值为准以保持调用约定一致。
+func BeforeForwardOpenAI(c *gin.Context, modelName, effort string, stream bool, body []byte) []byte {
+	tc := Get()
+	if tc == nil || !tc.Enabled() || c == nil {
+		return body
+	}
+	s := GetSettings()
+	if !s.Enabled {
+		return body
+	}
+	tc.statEvaluated.Add(1)
+	if !modelInScope(modelName, s) {
+		return body
+	}
+	if s.AdminOnly && !apiKeyIsAdmin(c) {
+		return body
+	}
+	tc.statMatched.Add(1)
+
+	reqCopy := make([]byte, len(body))
+	copy(reqCopy, body)
+	cap := &trajectoryCapture{
+		sessionID:      orUUID(sessionHashOpenAI(body)),
+		model:          modelName,
+		thinkingEffort: strings.ToLower(strings.TrimSpace(effort)),
+		format:         formatOpenAI,
+		timestamp:      time.Now().UTC(),
+		requestBody:    reqCopy,
+		stream:         stream,
+	}
+	c.Set(captureKey, cap)
+	return body
 }
 
 // AppendStreamEvent 流式钩子(b)：逐 SSE event 累积（纯内存）。
@@ -146,7 +193,7 @@ func AppendStreamEvent(c *gin.Context, data string) {
 	cap.appendStreamEvent(data)
 }
 
-// SubmitStream 流式钩子(c)：流读完后重组完整 Anthropic message 并异步提交。
+// SubmitStream 流式钩子(c)：流读完后重组完整 Anthropic message 并异步提交（仅 Claude 格式）。
 func SubmitStream(c *gin.Context, upstreamRequestID string) {
 	tc := Get()
 	if tc == nil {
@@ -165,7 +212,7 @@ func SubmitStream(c *gin.Context, upstreamRequestID string) {
 	tc.Submit(cap, respBody)
 }
 
-// SubmitNonStream 非流式钩子(d)：用上游完整原生 body 异步提交。
+// SubmitNonStream 非流式钩子(d)：用上游完整原生 body 异步提交（仅 Claude 格式）。
 func SubmitNonStream(c *gin.Context, upstreamRequestID string, respBody []byte) {
 	tc := Get()
 	if tc == nil {
@@ -177,4 +224,58 @@ func SubmitNonStream(c *gin.Context, upstreamRequestID string, respBody []byte) 
 	}
 	cap.finalizeRequestID(upstreamRequestID)
 	tc.Submit(cap, respBody)
+}
+
+// SubmitStreamOpenAI 流式钩子(c) —— OpenAI 原生格式专用。
+// 不重组为完整 message（"原样存"），把累积的 SSE delta 事件原样打包后异步落盘。
+func SubmitStreamOpenAI(c *gin.Context, upstreamRequestID string) {
+	tc := Get()
+	if tc == nil {
+		return
+	}
+	cap := getCapture(c)
+	if cap == nil || cap.format != formatOpenAI || len(cap.streamEvents) == 0 {
+		return
+	}
+	respBody := packOpenAIStreamEvents(cap.streamEvents)
+	cap.finalizeRequestID(upstreamRequestID)
+	tc.SubmitOpenAI(cap, respBody)
+}
+
+// SubmitNonStreamOpenAI 非流式钩子(d) —— OpenAI 原生格式专用。原样存上游响应体。
+func SubmitNonStreamOpenAI(c *gin.Context, upstreamRequestID string, respBody []byte) {
+	tc := Get()
+	if tc == nil {
+		return
+	}
+	cap := getCapture(c)
+	if cap == nil || cap.format != formatOpenAI {
+		return
+	}
+	cap.finalizeRequestID(upstreamRequestID)
+	tc.SubmitOpenAI(cap, respBody)
+}
+
+// packOpenAIStreamEvents 把 OpenAI 流式 SSE 的 data 事件序列原样打包成一个 JSON 对象：
+//
+//	{"stream":true,"events":[<原始chunk1>,<原始chunk2>,...]}
+//
+// 不做重组/聚合——"原样存"的语义就是保留完整 delta 序列，供后续按需还原。
+func packOpenAIStreamEvents(events []string) []byte {
+	var b strings.Builder
+	b.WriteString(`{"stream":true,"events":[`)
+	first := true
+	for _, e := range events {
+		e = strings.TrimSpace(e)
+		if e == "" || e == "[DONE]" {
+			continue
+		}
+		if !first {
+			b.WriteByte(',')
+		}
+		b.WriteString(e) // 原始 chunk 本身即合法 JSON，直接拼入数组
+		first = false
+	}
+	b.WriteString(`]}`)
+	return []byte(b.String())
 }

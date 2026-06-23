@@ -15,6 +15,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/trajectory"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
@@ -175,6 +176,12 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		}
 
 		logger.LogDebug(c, fmt.Sprintf("text request body: %s", string(jsonData)))
+
+		// 轨迹采集 hook(a)：建采集上下文（OpenAI 原生格式专用，原样存，不注入）。
+		// 完全旁路：trajectory 内部判门禁，未开启/不命中时原样返回 jsonData。
+		if info.RelayFormat == types.RelayFormatOpenAI {
+			jsonData = trajectory.BeforeForwardOpenAI(c, info.OriginModelName, "", info.IsStream, jsonData)
+		}
 
 		requestBody = bytes.NewBuffer(jsonData)
 	}

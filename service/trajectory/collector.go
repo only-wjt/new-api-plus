@@ -34,6 +34,11 @@ import (
 const (
 	trajectoryDirEnv     = "TRAJECTORY_DIR" // 输出目录，默认 /data/trajectories
 	trajectoryDefaultDir = "/data/trajectories"
+
+	// OpenAI 原生格式采集的独立产物（与 Claude 数据物理隔离，互不污染统计/打包）。
+	openaiSessionsSubDir = "sessions_openai"
+	openaiManifestFile   = "manifest_openai.json"
+	openaiJSONLFile      = "all_calls_openai.jsonl"
 )
 
 // 脱敏正则：替换疑似 API key / token，避免 PII 残留（不会误伤 thinking 文本或 base64 signature）。
@@ -100,6 +105,9 @@ type TrajectoryCollector struct {
 
 	statSellable atomic.Int64 // 累计打包成功的段数
 	lastPackAt   atomic.Int64 // 上次成功打包的 unix 时刻（秒）
+
+	openaiMu        sync.Mutex   // 保护 all_calls_openai.jsonl 追加与 manifest_openai 读改写
+	statOpenAISaved atomic.Int64 // OpenAI 原样存成功落盘数
 }
 
 var globalCollector *TrajectoryCollector
@@ -297,6 +305,166 @@ func (tc *TrajectoryCollector) Submit(cap *trajectoryCapture, responseData []byt
 			tc.tryPackSegment(sid)
 		}
 	}()
+}
+
+// SubmitOpenAI 异步提交一条 OpenAI 原生格式采集记录（原样存）。
+// 与 Submit 的区别：不做 Anthropic 专用质检（qualityCheckResponse 要求顶层 stop_reason，
+// OpenAI 没有会被全拒）、不重组、不触发自动打包；写入独立的 sessions_openai/ 目录。
+// 仍复用 writeSem 并发闸 + 异步 goroutine + 脱敏，保证旁路、不阻塞主链路、不堆积大 body。
+func (tc *TrajectoryCollector) SubmitOpenAI(cap *trajectoryCapture, responseData []byte) {
+	if !tc.Enabled() || cap == nil {
+		return
+	}
+	if len(responseData) == 0 || len(cap.requestBody) == 0 {
+		return
+	}
+	// 极轻校验：响应至少要像个 OpenAI 响应（含 choices）或是我们打包的流式结构（含 events）。
+	if !gjson.GetBytes(responseData, "choices").Exists() && !gjson.GetBytes(responseData, "events").Exists() {
+		return
+	}
+
+	// 落盘并发闸：超限直接丢（旁路系统可接受），在拷贝大 body 前抢占。
+	select {
+	case tc.writeSem <- struct{}{}:
+	default:
+		tc.statDropped.Add(1)
+		return
+	}
+
+	reqCopy := make([]byte, len(cap.requestBody))
+	copy(reqCopy, cap.requestBody)
+	respCopy := make([]byte, len(responseData))
+	copy(respCopy, responseData)
+
+	rec := &trajectoryTopRecord{
+		SessionID:      cap.sessionID,
+		RequestID:      cap.requestID,
+		Timestamp:      cap.timestamp.UTC().Format("2006-01-02T15:04:05.000Z"),
+		ThinkingEffort: strings.ToLower(strings.TrimSpace(cap.thinkingEffort)),
+		Request:        json.RawMessage(reqCopy),
+		Response:       trajectoryResponseWrap{ResponseData: json.RawMessage(respCopy)},
+	}
+
+	tc.statSubmitted.Add(1)
+
+	go func() {
+		defer func() {
+			<-tc.writeSem
+			if r := recover(); r != nil {
+				tlog("panic while writing openai trajectory: %v", r)
+			}
+		}()
+		if err := tc.writeOpenAI(rec); err != nil {
+			tc.statSaveFailed.Add(1)
+			tlog("write openai trajectory failed: session=%s request=%s err=%v", rec.SessionID, rec.RequestID, err)
+			return
+		}
+		tc.statOpenAISaved.Add(1)
+		tc.statSaved.Add(1)
+	}()
+}
+
+// writeOpenAI 把一条 OpenAI 记录写盘：sessions_openai/{session}/{ts}__{req}.json
+// + 追加 all_calls_openai.jsonl + 更新 manifest_openai.json。与 write 同构但目录/清单独立。
+func (tc *TrajectoryCollector) writeOpenAI(rec *trajectoryTopRecord) error {
+	pretty, err := marshalNoEscapeIndent(rec)
+	if err != nil {
+		return fmt.Errorf("marshal pretty: %w", err)
+	}
+	compact, err := marshalNoEscape(rec)
+	if err != nil {
+		return fmt.Errorf("marshal compact: %w", err)
+	}
+	if tc.redact {
+		pretty = tc.redactSecrets(pretty)
+		compact = tc.redactSecrets(compact)
+	}
+
+	tsFile := strings.NewReplacer(":", "-", ".", "-").Replace(rec.Timestamp)
+	sessionDir := filepath.Join(tc.dir, openaiSessionsSubDir, sanitizePathSegment(rec.SessionID))
+	if err := os.MkdirAll(sessionDir, 0o755); err != nil {
+		return fmt.Errorf("mkdir session dir: %w", err)
+	}
+	callFileName := fmt.Sprintf("%s__%s.json", tsFile, sanitizePathSegment(rec.RequestID))
+	callPath := filepath.Join(sessionDir, callFileName)
+	if err := os.WriteFile(callPath, pretty, 0o644); err != nil {
+		return fmt.Errorf("write call file: %w", err)
+	}
+
+	tc.openaiMu.Lock()
+	defer tc.openaiMu.Unlock()
+
+	if err := tc.appendJSONLOpenAI(compact); err != nil {
+		return fmt.Errorf("append jsonl: %w", err)
+	}
+
+	relCallPath := filepath.ToSlash(filepath.Join(openaiSessionsSubDir, sanitizePathSegment(rec.SessionID), callFileName))
+	sum := sha256.Sum256(compact)
+	if err := tc.updateManifestOpenAI(rec, relCallPath, hex.EncodeToString(sum[:])); err != nil {
+		return fmt.Errorf("update manifest: %w", err)
+	}
+	return nil
+}
+
+// appendJSONLOpenAI 向 all_calls_openai.jsonl 追加一行紧凑 JSON。
+func (tc *TrajectoryCollector) appendJSONLOpenAI(compact []byte) error {
+	path := filepath.Join(tc.dir, openaiJSONLFile)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	line := append(append([]byte{}, compact...), '\n')
+	_, err = f.Write(line)
+	return err
+}
+
+// updateManifestOpenAI 读-改-写 manifest_openai.json，追加本条记录并刷新统计。
+func (tc *TrajectoryCollector) updateManifestOpenAI(rec *trajectoryTopRecord, relCallPath, sha string) error {
+	path := filepath.Join(tc.dir, openaiManifestFile)
+	mf := &manifestFile{
+		BatchID:   "trajectories_openai",
+		Format:    "OpenAI native chat/completions raw request/response",
+		JSONLRule: "one line = one LLM call",
+	}
+	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+		_ = common.Unmarshal(data, mf)
+	}
+	mf.sessionSet = make(map[string]struct{}, len(mf.Sessions))
+	for _, s := range mf.Sessions {
+		mf.sessionSet[s] = struct{}{}
+	}
+
+	for _, r := range mf.Records {
+		if r.RequestID == rec.RequestID {
+			return nil
+		}
+	}
+
+	mf.Records = append(mf.Records, manifestRecord{
+		SessionID:         rec.SessionID,
+		RequestID:         rec.RequestID,
+		Timestamp:         rec.Timestamp,
+		CallFile:          relCallPath,
+		SHA256CompactJSON: sha,
+	})
+	if _, ok := mf.sessionSet[rec.SessionID]; !ok {
+		mf.sessionSet[rec.SessionID] = struct{}{}
+		mf.Sessions = append(mf.Sessions, rec.SessionID)
+	}
+	mf.SessionCount = len(mf.Sessions)
+	mf.CallCount = len(mf.Records)
+	mf.UpdatedAt = time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
+
+	out, err := marshalNoEscapeIndent(mf)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // recordSaveStats 在一条记录成功落盘后更新运行时统计。

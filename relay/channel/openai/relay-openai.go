@@ -14,6 +14,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/trajectory"
 
 	"github.com/QuantumNous/new-api/types"
 
@@ -141,6 +142,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 
 			lastStreamData = data
 			streamItems = append(streamItems, data)
+			// 轨迹采集 hook(b)：累积原始 SSE chunk（纯内存，仅 OpenAI 原生格式）。
+			if info.RelayFormat == types.RelayFormatOpenAI {
+				trajectory.AppendStreamEvent(c, data)
+			}
 		}
 	})
 
@@ -189,6 +194,15 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 
 	HandleFinalResponse(c, info, lastStreamData, responseId, createAt, model, systemFingerprint, usage, containStreamUsage)
 
+	// 轨迹采集 hook(c)：流读完后把累积的原始 chunk 原样打包异步落盘（仅 OpenAI 原生格式）。
+	if info.RelayFormat == types.RelayFormatOpenAI {
+		var trajReqID string
+		if resp != nil {
+			trajReqID = resp.Header.Get("x-request-id")
+		}
+		trajectory.SubmitStreamOpenAI(c, trajReqID)
+	}
+
 	return usage, nil
 }
 
@@ -226,6 +240,12 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 
 	if oaiError := simpleResponse.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
+	}
+
+	// 轨迹采集 hook(d)：用上游原始 OpenAI 响应体原样落盘（仅 OpenAI 原生格式）。
+	// 在任何格式改写之前取，保证存的是 OpenAI 原生结构。
+	if info.RelayFormat == types.RelayFormatOpenAI {
+		trajectory.SubmitNonStreamOpenAI(c, resp.Header.Get("x-request-id"), responseBody)
 	}
 
 	for _, choice := range simpleResponse.Choices {
