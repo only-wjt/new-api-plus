@@ -33,6 +33,7 @@ import SettingsTimeDynamicRatio from '../../pages/Setting/Operation/SettingsTime
 import SettingsConcurrency from '../../pages/Setting/Operation/SettingsConcurrency';
 import SettingsTrajectory from '../../pages/Setting/Operation/SettingsTrajectory';
 import SettingsRegionBlock from '../../pages/Setting/Operation/SettingsRegionBlock';
+import SettingsCustomer3 from '../../pages/Setting/Operation/SettingsCustomer3';
 import { API, showError, toBoolean } from '../../helpers';
 
 const OperationSetting = () => {
@@ -223,6 +224,10 @@ const OperationSetting = () => {
         {/* 地区访问限制 */}
         <Card style={{ marginTop: '10px' }}>
           <SettingsRegionBlock />
+        </Card>
+        {/* 客户3 数据导出 */}
+        <Card style={{ marginTop: '10px' }}>
+          <SettingsCustomer3 />
         </Card>
         {/* 签到设置 */}
         <Card style={{ marginTop: '10px' }}>
