@@ -2,8 +2,10 @@ package trajectory
 
 // customer3.go
 // 客户3 交付导出器：按客户3 标准从已落盘 sessions/ 筛选并「原样复制」到独立目录。
-//   - CLI/claude-code、session 聚合、step>=N（默认5）、session 内无报错、
-//     末轮不中断、assistant 有 think 或 content、模型 opus-4-8 以上。
+//   - CLI/claude-code 场景、session 聚合、step(=call 数)>=N（默认5）、
+//     session 内无 API error、无 tool_result.is_error、末轮 stop_reason==end_turn、
+//     【每个】assistant response 都含 thinking 或 text、模型 opus-4-8 以上。
+//   - 判定口径与客户漏斗严格对齐（详见 evalCustomer3 注释）。
 //   - 增量：已导出的 session 记录在 customer3_state.json，下次跳过。
 //   - 完全旁路、异步定时执行，绝不阻塞线上接口。
 
@@ -26,6 +28,13 @@ const (
 	customer3StateFile = "customer3_state.json"
 	customer3ModelMark = "opus-4-8" // 蒸馏模型门槛：opus4.8 以上
 )
+
+// customer3CLITools claude-code/CLI coding-agent 的标志性工具名（命中阈值数即判定为 CLI 场景）。
+var customer3CLITools = map[string]struct{}{
+	"Read": {}, "Edit": {}, "Write": {}, "Bash": {}, "Glob": {}, "Grep": {}, "TodoWrite": {},
+}
+
+const customer3CLIToolHits = 3 // 命中以上数量的 CLI 工具即视为 CLI 场景
 
 var customer3Mu sync.Mutex // 串行化导出，避免定时与手动触发并发
 
@@ -116,76 +125,134 @@ func (tc *TrajectoryCollector) ExportCustomer3() (*Customer3ExportResult, error)
 }
 
 // evalCustomer3 判断单个 session 是否满足客户3 标准；返回 (step, 是否合格)。
-// 标准：模型 opus-4-8+；step(assistant 轮数)>=minStep；无报错；末轮不中断；末轮有 think 或 content。
+// step = session 内 call 数（即客户口径的 request_count，claude-code 一问一答各算一次请求）。
+//
+// 判定顺序与客户漏斗严格对齐（任一不过即淘汰）：
+//  1. step(call 数) >= minStep
+//  2. 末轮模型含 opus-4-8
+//  3. 末轮 stop_reason == end_turn（只认正常收尾，tool_use/stop_sequence 一律不算）
+//  4. 无 tool_result.is_error（看末 call 的完整历史 messages）
+//  5. CLI/coding-agent 场景（任一 call 的 system 头含 claude code 标记，或工具集命中 CLI 工具）
+//  6. 无 API error（任一 call 缺 response_data 或带 error 即判错）
+//  7. 【每个】assistant response 都含 thinking 或 text 块
+//
+// 性能：先用末 call 的廉价条件(1~4)快速淘汰，通过后才遍历全部 call 做(5~7)。
 func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (int, bool) {
 	files := tc.listSessionCallFiles(sessionDir)
-	if len(files) == 0 {
-		return 0, false
+	step := len(files) // call 数 = request_count
+	if step < minStep {
+		return step, false
 	}
+
+	// ---- 廉价条件：只读末 call ----
 	lastData, err := os.ReadFile(files[len(files)-1])
 	if err != nil || !gjson.ValidBytes(lastData) {
-		return 0, false
+		return step, false
 	}
 	root := gjson.ParseBytes(lastData)
 	req := root.Get("request")
 	rd := root.Get("response.response_data")
 
-	// 模型门槛：opus-4-8 以上
-	model := strings.ToLower(req.Get("model").String())
-	if !strings.Contains(model, customer3ModelMark) {
-		return 0, false
-	}
-
-	// step = 历史 assistant 轮数 + 末轮回复
-	msgs := req.Get("messages")
-	if !msgs.IsArray() {
-		return 0, false
-	}
-	step := 1 // 末轮 response 算 1 轮
-	hasErr := false
-	for _, m := range msgs.Array() {
-		role := m.Get("role").String()
-		if role == "assistant" {
-			step++
-		}
-		if role == "user" {
-			m.Get("content").ForEach(func(_, b gjson.Result) bool {
-				if b.Get("type").String() == "tool_result" && b.Get("is_error").Bool() {
-					hasErr = true
-					return false
-				}
-				return true
-			})
-		}
-	}
-	if step < minStep {
+	// 2) 模型门槛：opus-4-8 以上
+	if !strings.Contains(strings.ToLower(req.Get("model").String()), customer3ModelMark) {
 		return step, false
 	}
-	if hasErr {
+	// 3) 末轮 stop_reason 只认 end_turn
+	if rd.Get("stop_reason").String() != "end_turn" {
 		return step, false
 	}
-
-	// 末轮不中断：stop_reason 必须正常结束
-	switch rd.Get("stop_reason").String() {
-	case "end_turn", "tool_use", "stop_sequence":
-	default:
-		return step, false
-	}
-
-	// 末轮 assistant 有 think 或 content（thinking 或 text 块）
-	hasTC := false
-	rd.Get("content").ForEach(func(_, b gjson.Result) bool {
-		t := b.Get("type").String()
-		if t == "thinking" || t == "text" {
-			hasTC = true
-			return false
+	// 4) 无 tool_result.is_error（末 call 的 messages 含完整历史）
+	hasToolErr := false
+	req.Get("messages").ForEach(func(_, m gjson.Result) bool {
+		if m.Get("role").String() != "user" {
+			return true
 		}
-		return true
+		m.Get("content").ForEach(func(_, b gjson.Result) bool {
+			if b.Get("type").String() == "tool_result" && b.Get("is_error").Bool() {
+				hasToolErr = true
+				return false
+			}
+			return true
+		})
+		return !hasToolErr
 	})
-	if !hasTC {
+	if hasToolErr {
+		return step, false
+	}
+
+	// ---- 昂贵条件：遍历全部 call（5~7） ----
+	isCLI := false
+	for _, fp := range files {
+		data, err := os.ReadFile(fp)
+		if err != nil || !gjson.ValidBytes(data) {
+			return step, false // 读不出/坏 JSON 视为不合格
+		}
+		c := gjson.ParseBytes(data)
+		creq := c.Get("request")
+		cresp := c.Get("response")
+		crd := cresp.Get("response_data")
+
+		// 6) 无 API error：缺 response_data 或带 error
+		if !crd.Exists() || cresp.Get("error").Exists() {
+			return step, false
+		}
+		// 7) 每个 response 都含 thinking 或 text
+		hasTC := false
+		crd.Get("content").ForEach(func(_, b gjson.Result) bool {
+			if t := b.Get("type").String(); t == "thinking" || t == "text" {
+				hasTC = true
+				return false
+			}
+			return true
+		})
+		if !hasTC {
+			return step, false
+		}
+		// 5) CLI 场景：任一 call 命中即可
+		if !isCLI && customer3IsCLICall(creq) {
+			isCLI = true
+		}
+	}
+	if !isCLI {
 		return step, false
 	}
 	return step, true
+}
+
+// customer3IsCLICall 判断单个 call 是否来自 CLI/coding-agent：
+// system 提示词含 claude-code 标记（cc_version / "you are claude code" / "claude code"），
+// 或工具集命中 customer3CLIToolHits 个以上 CLI 工具。
+func customer3IsCLICall(req gjson.Result) bool {
+	// system 头（字符串或 block 数组）
+	var sb strings.Builder
+	sys := req.Get("system")
+	if sys.Type == gjson.String {
+		sb.WriteString(sys.String())
+	} else {
+		sys.ForEach(func(_, b gjson.Result) bool {
+			sb.WriteString(b.Get("text").String())
+			sb.WriteString("\n")
+			return true
+		})
+	}
+	blob := strings.ToLower(sb.String())
+	if strings.Contains(blob, "cc_version") ||
+		strings.Contains(blob, "you are claude code") ||
+		strings.Contains(blob, "claude code") {
+		return true
+	}
+	// 工具集命中数
+	hits := 0
+	req.Get("tools").ForEach(func(_, t gjson.Result) bool {
+		if _, ok := customer3CLITools[t.Get("name").String()]; ok {
+			hits++
+			if hits >= customer3CLIToolHits {
+				return false
+			}
+		}
+		return true
+	})
+	return hits >= customer3CLIToolHits
 }
 
 // loadCustomer3State 读取增量状态。
