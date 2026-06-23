@@ -256,6 +256,9 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			trajectoryRoute.GET("/stats", controller.TrajectoryStats)
 			trajectoryRoute.POST("/export", controller.TrajectoryExport)
+			trajectoryRoute.GET("/customer3", controller.GetCustomer3Status)
+			trajectoryRoute.PUT("/customer3", controller.UpdateCustomer3Status)
+			trajectoryRoute.POST("/customer3/export", controller.TriggerCustomer3Export)
 		}
 		channelRoute := apiRouter.Group("/channel")
 		channelRoute.Use(middleware.AdminAuth())

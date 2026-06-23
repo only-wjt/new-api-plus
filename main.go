@@ -128,9 +128,11 @@ func main() {
 
 	// 监控告警定时任务
 	service.StartMonitorAlertTask()
-
 	// 告警历史清理任务（保留15天）
 	service.StartAlertHistoryCleanupTask()
+
+	// 客户3 轨迹定时导出任务（异步，开关/频率由前端配置控制）
+	trajectory.StartCustomer3ExportTask()
 
 	// 初始化节点 ID
 	common.InitNodeID()
