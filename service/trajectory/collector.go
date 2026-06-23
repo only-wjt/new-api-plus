@@ -827,6 +827,10 @@ type TrajectoryStats struct {
 	StreamSaved    int64 `json:"stream_saved"`
 	NonStreamSaved int64 `json:"non_stream_saved"`
 
+	OpenAISaved         int64 `json:"openai_saved"`           // 本进程 OpenAI 原样存落盘数
+	OpenAIDiskSessions  int   `json:"openai_disk_sessions"`   // sessions_openai 累计 session 数
+	OpenAIDiskCallCount int   `json:"openai_disk_call_count"` // sessions_openai 累计 call 数
+
 	EndTurnSaved int64 `json:"end_turn_saved"`
 	ToolUseEnd   int64 `json:"tool_use_end_saved"`
 
@@ -901,9 +905,15 @@ func (tc *TrajectoryCollector) Stats() TrajectoryStats {
 	st.EndTurnRate = ratio(st.EndTurnSaved, saved)
 	st.RejectRate = ratio(st.RejectedTotal, st.Matched)
 
+	st.OpenAISaved = tc.statOpenAISaved.Load()
+
 	sessions, calls := tc.readManifestCounts()
 	st.DiskSessionCount = sessions
 	st.DiskCallCount = calls
+
+	oaiSessions, oaiCalls := tc.readManifestCountsAt(openaiManifestFile)
+	st.OpenAIDiskSessions = oaiSessions
+	st.OpenAIDiskCallCount = oaiCalls
 
 	runtimeSettings := tc.settings(context.Background())
 	st.Enabled = runtimeSettings.Enabled
@@ -919,7 +929,12 @@ func (tc *TrajectoryCollector) Stats() TrajectoryStats {
 
 // readManifestCounts 从 manifest.json 读取累计 session / call 数量。
 func (tc *TrajectoryCollector) readManifestCounts() (int, int) {
-	path := filepath.Join(tc.dir, "manifest.json")
+	return tc.readManifestCountsAt("manifest.json")
+}
+
+// readManifestCountsAt 从指定清单文件读取累计 session / call 数量（兼容 OpenAI 独立清单）。
+func (tc *TrajectoryCollector) readManifestCountsAt(name string) (int, int) {
+	path := filepath.Join(tc.dir, name)
 	data, err := os.ReadFile(path)
 	if err != nil || len(data) == 0 {
 		return 0, 0
