@@ -129,9 +129,9 @@ const OperationSetting = () => {
     'token_setting.max_user_tokens': 1000,
 
     /* 轨迹采集设置 */
-    trajectory_collection_enabled: false,
-    trajectory_admin_only: true,
-    trajectory_collect_all_models: false,
+    trajectory_collection_enabled: true,
+    trajectory_admin_only: false,
+    trajectory_collect_all_models: true,
     trajectory_allowed_models: '',
     trajectory_allowed_efforts: '',
     trajectory_auto_pack_enabled: false,

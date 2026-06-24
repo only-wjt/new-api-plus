@@ -131,8 +131,9 @@ func main() {
 	// 告警历史清理任务（保留15天）
 	service.StartAlertHistoryCleanupTask()
 
-	// 客户3 轨迹定时导出任务（异步，开关/频率由前端配置控制）
-	trajectory.StartCustomer3ExportTask()
+	// 客户3 轨迹定时导出任务已停用：现在只做纯采集，过滤/聚合由本地离线处理。
+	// 如需恢复客户导出，取消下行注释（StartCustomer3ExportTask 等代码仍保留）。
+	// trajectory.StartCustomer3ExportTask()
 
 	// 初始化节点 ID
 	common.InitNodeID()

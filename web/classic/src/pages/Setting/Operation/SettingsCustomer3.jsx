@@ -115,7 +115,7 @@ export default function SettingsCustomer3() {
             closeIcon={null}
             style={{ marginBottom: 12 }}
             description={t(
-              '按客户3标准（CLI/claude-code、session 聚合、step≥设定值、无报错、末轮不中断、含 think 或 content、opus-4-8 以上）从采集数据中筛选并原样复制到独立目录 exports_customer3/。增量导出，已导出的 session 自动跳过。完全旁路，异步执行，不影响线上接口。',
+              '按客户3标准（CLI/claude-code、session 聚合、step≥设定值、无报错、末轮不中断、含 think 或 content、opus-4-8 以上）从采集数据中筛选并按模型复制到 by-model/{model}/sessions/。增量导出，已导出的 session 自动跳过。完全旁路，异步执行，不影响线上接口。',
             )}
           />
           <Row gutter={16}>

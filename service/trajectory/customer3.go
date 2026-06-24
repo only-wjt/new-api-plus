@@ -24,7 +24,6 @@ import (
 )
 
 const (
-	customer3SubDir    = "exports_customer3" // 独立产物目录
 	customer3StateFile = "customer3_state.json"
 	customer3ModelMark = "opus-4-8" // 蒸馏模型门槛：opus4.8 以上
 )
@@ -77,33 +76,39 @@ func (tc *TrajectoryCollector) ExportCustomer3() (*Customer3ExportResult, error)
 	}
 
 	state := tc.loadCustomer3State()
-	outDir := filepath.Join(tc.dir, customer3SubDir)
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return nil, fmt.Errorf("创建客户3 目录失败: %w", err)
+	outRoot := filepath.Join(tc.dir, byModelSubDir)
+	if err := os.MkdirAll(outRoot, 0o755); err != nil {
+		return nil, fmt.Errorf("创建交付目录失败: %w", err)
 	}
 
-	res := &Customer3ExportResult{OutputDir: outDir, MinStep: minStep}
+	res := &Customer3ExportResult{OutputDir: outRoot, MinStep: minStep}
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
 		sid := e.Name()
 		res.Scanned++
-		if _, done := state.Exported[sid]; done {
-			res.Skipped++
-			continue
-		}
-		step, ok := tc.evalCustomer3(filepath.Join(sessRoot, sid), minStep)
+		step, model, ok := tc.evalCustomer3(filepath.Join(sessRoot, sid), minStep)
 		if !ok {
 			res.Rejected++
 			continue
 		}
-		// 原样复制整个 session 目录到 exports_customer3/{sid}/
-		if err := copyDir(filepath.Join(sessRoot, sid), filepath.Join(outDir, sanitizePathSegment(sid))); err != nil {
-			tlog("customer3 copy failed: session=%s err=%v", sid, err)
+		stateKey := customer3StateKey(sid, model)
+		if _, done := state.Exported[stateKey]; done {
+			res.Skipped++
 			continue
 		}
-		state.Exported[sid] = step
+		if _, done := state.Exported[sid]; done {
+			res.Skipped++
+			continue
+		}
+		outDir := modelSessionsDir(tc.dir, model)
+		// 原样复制整个 session 目录到 by-model/{model}/sessions/{sid}/。
+		if err := copyDir(filepath.Join(sessRoot, sid), filepath.Join(outDir, sanitizePathSegment(sid))); err != nil {
+			tlog("customer3 copy failed: session=%s model=%s err=%v", sid, model, err)
+			continue
+		}
+		state.Exported[stateKey] = step
 		res.NewExported++
 	}
 
@@ -137,29 +142,30 @@ func (tc *TrajectoryCollector) ExportCustomer3() (*Customer3ExportResult, error)
 //  7. 【每个】assistant response 都含 thinking 或 text 块
 //
 // 性能：先用末 call 的廉价条件(1~4)快速淘汰，通过后才遍历全部 call 做(5~7)。
-func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (int, bool) {
+func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (int, string, bool) {
 	files := tc.listSessionCallFiles(sessionDir)
 	step := len(files) // call 数 = request_count
 	if step < minStep {
-		return step, false
+		return step, "", false
 	}
 
 	// ---- 廉价条件：只读末 call ----
 	lastData, err := os.ReadFile(files[len(files)-1])
 	if err != nil || !gjson.ValidBytes(lastData) {
-		return step, false
+		return step, "", false
 	}
 	root := gjson.ParseBytes(lastData)
 	req := root.Get("request")
 	rd := root.Get("response.response_data")
+	model := strings.TrimSpace(req.Get("model").String())
 
 	// 2) 模型门槛：opus-4-8 以上
-	if !strings.Contains(strings.ToLower(req.Get("model").String()), customer3ModelMark) {
-		return step, false
+	if !strings.Contains(strings.ToLower(model), customer3ModelMark) {
+		return step, model, false
 	}
 	// 3) 末轮 stop_reason 只认 end_turn
 	if rd.Get("stop_reason").String() != "end_turn" {
-		return step, false
+		return step, model, false
 	}
 	// 4) 无 tool_result.is_error（末 call 的 messages 含完整历史）
 	hasToolErr := false
@@ -177,7 +183,7 @@ func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (in
 		return !hasToolErr
 	})
 	if hasToolErr {
-		return step, false
+		return step, model, false
 	}
 
 	// ---- 昂贵条件：遍历全部 call（5~7） ----
@@ -185,7 +191,7 @@ func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (in
 	for _, fp := range files {
 		data, err := os.ReadFile(fp)
 		if err != nil || !gjson.ValidBytes(data) {
-			return step, false // 读不出/坏 JSON 视为不合格
+			return step, model, false // 读不出/坏 JSON 视为不合格
 		}
 		c := gjson.ParseBytes(data)
 		creq := c.Get("request")
@@ -194,7 +200,7 @@ func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (in
 
 		// 6) 无 API error：缺 response_data 或带 error
 		if !crd.Exists() || cresp.Get("error").Exists() {
-			return step, false
+			return step, model, false
 		}
 		// 7) 每个 response 都含 thinking 或 text
 		hasTC := false
@@ -206,7 +212,7 @@ func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (in
 			return true
 		})
 		if !hasTC {
-			return step, false
+			return step, model, false
 		}
 		// 5) CLI 场景：任一 call 命中即可
 		if !isCLI && customer3IsCLICall(creq) {
@@ -214,9 +220,9 @@ func (tc *TrajectoryCollector) evalCustomer3(sessionDir string, minStep int) (in
 		}
 	}
 	if !isCLI {
-		return step, false
+		return step, model, false
 	}
-	return step, true
+	return step, model, true
 }
 
 // customer3IsCLICall 判断单个 call 是否来自 CLI/coding-agent：
@@ -255,6 +261,10 @@ func customer3IsCLICall(req gjson.Result) bool {
 	return hits >= customer3CLIToolHits
 }
 
+func customer3StateKey(sid, model string) string {
+	return sanitizePathSegment(sid) + "\x00" + canonicalTrajectoryModel(model)
+}
+
 // loadCustomer3State 读取增量状态。
 func (tc *TrajectoryCollector) loadCustomer3State() *customer3State {
 	st := &customer3State{Exported: map[string]int{}}
@@ -291,7 +301,7 @@ func (tc *TrajectoryCollector) Customer3Stats() *Customer3ExportResult {
 	state := tc.loadCustomer3State()
 	customer3Mu.Unlock()
 	res := &Customer3ExportResult{
-		OutputDir: filepath.Join(tc.dir, customer3SubDir),
+		OutputDir: filepath.Join(tc.dir, byModelSubDir),
 		MinStep:   system_setting.GetCustomer3ExportSetting().MinStep,
 	}
 	for _, step := range state.Exported {

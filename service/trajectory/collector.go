@@ -35,10 +35,11 @@ const (
 	trajectoryDirEnv     = "TRAJECTORY_DIR" // 输出目录，默认 /data/trajectories
 	trajectoryDefaultDir = "/data/trajectories"
 
-	// OpenAI 原生格式采集的独立产物（与 Claude 数据物理隔离，互不污染统计/打包）。
+	// OpenAI/Gemini 原生格式采集的独立产物（与 Claude 数据物理隔离，互不污染统计/打包）。
 	openaiSessionsSubDir = "sessions_openai"
 	openaiManifestFile   = "manifest_openai.json"
-	openaiJSONLFile      = "all_calls_openai.jsonl"
+	geminiSessionsSubDir = "sessions_gemini"
+	geminiManifestFile   = "manifest_gemini.json"
 )
 
 // 脱敏正则：替换疑似 API key / token，避免 PII 残留（不会误伤 thinking 文本或 base64 signature）。
@@ -64,6 +65,11 @@ type trajectoryTopRecord struct {
 	ThinkingEffort string                 `json:"thinking_effort"`
 	Request        json.RawMessage        `json:"request"`
 	Response       trajectoryResponseWrap `json:"response"`
+
+	// 落盘路由用，不序列化进 JSON 产物（非导出字段，encoding/json 自动忽略）：
+	// 决定落到 collected/{family}/{model}/。
+	model  string
+	format string
 }
 
 type trajectoryResponseWrap struct {
@@ -74,7 +80,7 @@ type trajectoryResponseWrap struct {
 type TrajectoryCollector struct {
 	dir         string
 	enabled     bool
-	mu          sync.Mutex // 保护 all_calls.jsonl 追加与 manifest 读改写
+	mu          sync.Mutex // 保护 manifest 读改写
 	redact      bool
 	startedAt   time.Time     // 进程启动（采集器创建）时刻，用于 stats
 	packEnabled bool          // 启动时是否开启自动打包（仅用于日志/stats 兜底）
@@ -97,6 +103,7 @@ type TrajectoryCollector struct {
 	statOutputTokens    atomic.Int64
 	statModelOpus46     atomic.Int64
 	statModelOpus47     atomic.Int64
+	statModelOpus48     atomic.Int64
 
 	// 响应侧质检拒收计数。
 	statRejectedNoSignature        atomic.Int64
@@ -106,8 +113,7 @@ type TrajectoryCollector struct {
 	statSellable atomic.Int64 // 累计打包成功的段数
 	lastPackAt   atomic.Int64 // 上次成功打包的 unix 时刻（秒）
 
-	openaiMu        sync.Mutex   // 保护 all_calls_openai.jsonl 追加与 manifest_openai 读改写
-	statOpenAISaved atomic.Int64 // OpenAI 原样存成功落盘数
+	statOpenAISaved atomic.Int64 // OpenAI/Gemini 原样存成功落盘数
 }
 
 var globalCollector *TrajectoryCollector
@@ -183,59 +189,14 @@ func (tc *TrajectoryCollector) settings(_ context.Context) Settings {
 	return GetSettings()
 }
 
-// qualityCheckResponse 落盘级结构性质检。返回空串表示通过。
-// 规则：1) stop_reason ∈ {end_turn,tool_use,max_tokens,stop_sequence}；
-//  2. 每个 thinking 块都必须 thinking 非空且 signature 非空（有 thinking 块才要求）。
-func qualityCheckResponse(responseData []byte) string {
-	switch gjson.GetBytes(responseData, "stop_reason").String() {
-	case "end_turn", "tool_use", "max_tokens", "stop_sequence":
-	default:
-		return "bad_stop_reason"
-	}
-	var badThinking bool
-	gjson.GetBytes(responseData, "content").ForEach(func(_, item gjson.Result) bool {
-		if item.Get("type").String() != "thinking" {
-			return true
-		}
-		think := strings.TrimSpace(item.Get("thinking").String())
-		sig := strings.TrimSpace(item.Get("signature").String())
-		if think == "" || sig == "" {
-			badThinking = true
-			return false
-		}
-		return true
-	})
-	if badThinking {
-		return "no_signature"
-	}
-	return ""
+// jsonValid 落盘前唯一的完整性前置：只拒绝非法 JSON（无法落盘/无法归并），
+// 不做任何业务结构过滤——纯采集要求原样全量留存，筛选/聚合交给本地离线处理。
+func jsonValid(data []byte) bool {
+	return gjson.ValidBytes(data)
 }
 
-// qualityCheckRequestMessages 对请求侧 messages 历史里的 thinking 块做同等体检。
-func qualityCheckRequestMessages(reqBody []byte) string {
-	var bad bool
-	gjson.GetBytes(reqBody, "messages").ForEach(func(_, msg gjson.Result) bool {
-		msg.Get("content").ForEach(func(_, item gjson.Result) bool {
-			if item.Get("type").String() != "thinking" {
-				return true
-			}
-			think := strings.TrimSpace(item.Get("thinking").String())
-			sig := strings.TrimSpace(item.Get("signature").String())
-			if think == "" || sig == "" {
-				bad = true
-				return false
-			}
-			return true
-		})
-		return !bad
-	})
-	if bad {
-		return "request_bad_thinking"
-	}
-	return ""
-}
-
-// Submit 异步提交一条采集记录。responseData 为完整 Anthropic message body（已解码）。
+// Submit 异步提交一条 Claude 采集记录。responseData 为完整 Anthropic message body（已解码）。
+// 纯采集：只要 request/response 都是合法 JSON 就原样全量留存，不做业务过滤。
 func (tc *TrajectoryCollector) Submit(cap *trajectoryCapture, responseData []byte) {
 	if !tc.Enabled() || cap == nil {
 		return
@@ -243,19 +204,9 @@ func (tc *TrajectoryCollector) Submit(cap *trajectoryCapture, responseData []byt
 	if len(responseData) == 0 || len(cap.requestBody) == 0 {
 		return
 	}
-	if reason := qualityCheckRequestMessages(cap.requestBody); reason != "" {
+	if !jsonValid(cap.requestBody) || !jsonValid(responseData) {
 		tc.statRejectedRequestBadThinking.Add(1)
-		tlog("reject sample: session=%s reason=%s", cap.sessionID, reason)
-		return
-	}
-	if reason := qualityCheckResponse(responseData); reason != "" {
-		switch reason {
-		case "no_signature":
-			tc.statRejectedNoSignature.Add(1)
-		case "bad_stop_reason":
-			tc.statRejectedBadStopReason.Add(1)
-		}
-		tlog("reject sample: session=%s reason=%s", cap.sessionID, reason)
+		tlog("reject sample: session=%s reason=bad_json", cap.sessionID)
 		return
 	}
 	// 落盘并发闸：超限时直接丢弃本样本（旁路系统，丢采集可接受，绝不能拖垮主服务/堆积大 body）。
@@ -280,12 +231,13 @@ func (tc *TrajectoryCollector) Submit(cap *trajectoryCapture, responseData []byt
 		ThinkingEffort: strings.ToLower(strings.TrimSpace(cap.thinkingEffort)),
 		Request:        json.RawMessage(reqCopy),
 		Response:       trajectoryResponseWrap{ResponseData: json.RawMessage(respCopy)},
+		model:          cap.model,
+		format:         cap.format,
 	}
 
 	tc.statSubmitted.Add(1)
 	model := cap.model
 	stream := cap.stream
-	sid := rec.SessionID
 
 	go func() {
 		defer func() {
@@ -300,29 +252,31 @@ func (tc *TrajectoryCollector) Submit(cap *trajectoryCapture, responseData []byt
 			return
 		}
 		tc.recordSaveStats(model, stream, respCopy)
-
-		if tc.settings(context.Background()).AutoPackEnabled && gjson.GetBytes(respCopy, "stop_reason").String() == "end_turn" {
-			tc.tryPackSegment(sid)
-		}
 	}()
 }
 
 // SubmitOpenAI 异步提交一条 OpenAI 原生格式采集记录（原样存）。
-// 与 Submit 的区别：不做 Anthropic 专用质检（qualityCheckResponse 要求顶层 stop_reason，
-// OpenAI 没有会被全拒）、不重组、不触发自动打包；写入独立的 sessions_openai/ 目录。
-// 仍复用 writeSem 并发闸 + 异步 goroutine + 脱敏，保证旁路、不阻塞主链路、不堆积大 body。
 func (tc *TrajectoryCollector) SubmitOpenAI(cap *trajectoryCapture, responseData []byte) {
+	tc.submitNative(cap, responseData, "openai")
+}
+
+// SubmitGemini 异步提交一条 Gemini 原生格式采集记录（原样存）。
+func (tc *TrajectoryCollector) SubmitGemini(cap *trajectoryCapture, responseData []byte) {
+	tc.submitNative(cap, responseData, "gemini")
+}
+
+func (tc *TrajectoryCollector) submitNative(cap *trajectoryCapture, responseData []byte, label string) {
 	if !tc.Enabled() || cap == nil {
 		return
 	}
 	if len(responseData) == 0 || len(cap.requestBody) == 0 {
 		return
 	}
-	// 极轻校验：响应至少要像个 OpenAI 响应（含 choices）或是我们打包的流式结构（含 events）。
-	if !gjson.GetBytes(responseData, "choices").Exists() && !gjson.GetBytes(responseData, "events").Exists() {
+	if !jsonValid(cap.requestBody) || !jsonValid(responseData) {
+		tc.statRejectedRequestBadThinking.Add(1)
+		tlog("reject %s sample: session=%s reason=bad_json", label, cap.sessionID)
 		return
 	}
-
 	// 落盘并发闸：超限直接丢（旁路系统可接受），在拷贝大 body 前抢占。
 	select {
 	case tc.writeSem <- struct{}{}:
@@ -343,6 +297,8 @@ func (tc *TrajectoryCollector) SubmitOpenAI(cap *trajectoryCapture, responseData
 		ThinkingEffort: strings.ToLower(strings.TrimSpace(cap.thinkingEffort)),
 		Request:        json.RawMessage(reqCopy),
 		Response:       trajectoryResponseWrap{ResponseData: json.RawMessage(respCopy)},
+		model:          cap.model,
+		format:         cap.format,
 	}
 
 	tc.statSubmitted.Add(1)
@@ -351,12 +307,12 @@ func (tc *TrajectoryCollector) SubmitOpenAI(cap *trajectoryCapture, responseData
 		defer func() {
 			<-tc.writeSem
 			if r := recover(); r != nil {
-				tlog("panic while writing openai trajectory: %v", r)
+				tlog("panic while writing %s trajectory: %v", label, r)
 			}
 		}()
-		if err := tc.writeOpenAI(rec); err != nil {
+		if err := tc.writeNative(rec, label); err != nil {
 			tc.statSaveFailed.Add(1)
-			tlog("write openai trajectory failed: session=%s request=%s err=%v", rec.SessionID, rec.RequestID, err)
+			tlog("write %s trajectory failed: session=%s request=%s err=%v", label, rec.SessionID, rec.RequestID, err)
 			return
 		}
 		tc.statOpenAISaved.Add(1)
@@ -364,9 +320,9 @@ func (tc *TrajectoryCollector) SubmitOpenAI(cap *trajectoryCapture, responseData
 	}()
 }
 
-// writeOpenAI 把一条 OpenAI 记录写盘：sessions_openai/{session}/{ts}__{req}.json
-// + 追加 all_calls_openai.jsonl + 更新 manifest_openai.json。与 write 同构但目录/清单独立。
-func (tc *TrajectoryCollector) writeOpenAI(rec *trajectoryTopRecord) error {
+// writeNative 把一条原生格式记录写盘到 collected/{family}/{model}/sessions/{session}/{ts}__{req}.json
+// + 更新该 family/model 目录下的 manifest.json。
+func (tc *TrajectoryCollector) writeNative(rec *trajectoryTopRecord, label string) error {
 	pretty, err := marshalNoEscapeIndent(rec)
 	if err != nil {
 		return fmt.Errorf("marshal pretty: %w", err)
@@ -380,52 +336,59 @@ func (tc *TrajectoryCollector) writeOpenAI(rec *trajectoryTopRecord) error {
 		compact = tc.redactSecrets(compact)
 	}
 
-	tsFile := strings.NewReplacer(":", "-", ".", "-").Replace(rec.Timestamp)
-	sessionDir := filepath.Join(tc.dir, openaiSessionsSubDir, sanitizePathSegment(rec.SessionID))
-	if err := os.MkdirAll(sessionDir, 0o755); err != nil {
-		return fmt.Errorf("mkdir session dir: %w", err)
-	}
-	callFileName := fmt.Sprintf("%s__%s.json", tsFile, sanitizePathSegment(rec.RequestID))
-	callPath := filepath.Join(sessionDir, callFileName)
-	if err := os.WriteFile(callPath, pretty, 0o644); err != nil {
-		return fmt.Errorf("write call file: %w", err)
+	relCallPath, err := tc.writeCallFile(rec, pretty)
+	if err != nil {
+		return err
 	}
 
-	tc.openaiMu.Lock()
-	defer tc.openaiMu.Unlock()
-
-	if err := tc.appendJSONLOpenAI(compact); err != nil {
-		return fmt.Errorf("append jsonl: %w", err)
-	}
-
-	relCallPath := filepath.ToSlash(filepath.Join(openaiSessionsSubDir, sanitizePathSegment(rec.SessionID), callFileName))
 	sum := sha256.Sum256(compact)
-	if err := tc.updateManifestOpenAI(rec, relCallPath, hex.EncodeToString(sum[:])); err != nil {
+	manifestPath := collectModelManifestPath(tc.dir, rec.model, rec.format)
+	// 用同一把 tc.mu 串行化所有 manifest 读改写：Claude 与原生格式可能落到同一
+	// collected/{family}/{model}/manifest.json（如 gpt 模型走 Claude 端点也归 family=gpt），
+	// 必须共用一把锁，避免两路用不同锁并发改写同一文件导致 manifest 损坏。
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+
+	if err := tc.updateManifestAt(rec, relCallPath, hex.EncodeToString(sum[:]), manifestPath, "trajectories_"+label, strings.Title(label)+" native raw request/response"); err != nil {
 		return fmt.Errorf("update manifest: %w", err)
 	}
 	return nil
 }
 
-// appendJSONLOpenAI 向 all_calls_openai.jsonl 追加一行紧凑 JSON。
-func (tc *TrajectoryCollector) appendJSONLOpenAI(compact []byte) error {
-	path := filepath.Join(tc.dir, openaiJSONLFile)
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
+// writeCallFile 把单条记录的 pretty JSON 写到 collected/{family}/{model}/sessions/{sid}/{ts}__{req}.json，
+// 返回相对 tc.dir 的 call 路径。Claude 与原生格式共用。
+func (tc *TrajectoryCollector) writeCallFile(rec *trajectoryTopRecord, pretty []byte) (string, error) {
+	tsFile := strings.NewReplacer(":", "-", ".", "-").Replace(rec.Timestamp)
+	sessionDir := filepath.Join(collectModelSessionsDir(tc.dir, rec.model, rec.format), sanitizePathSegment(rec.SessionID))
+	if err := os.MkdirAll(sessionDir, 0o755); err != nil {
+		return "", fmt.Errorf("mkdir session dir: %w", err)
 	}
-	defer func() { _ = f.Close() }()
-	line := append(append([]byte{}, compact...), '\n')
-	_, err = f.Write(line)
-	return err
+	callFileName := fmt.Sprintf("%s__%s.json", tsFile, sanitizePathSegment(rec.RequestID))
+	if err := os.WriteFile(filepath.Join(sessionDir, callFileName), pretty, 0o644); err != nil {
+		return "", fmt.Errorf("write call file: %w", err)
+	}
+	rel, err := filepath.Rel(tc.dir, filepath.Join(sessionDir, callFileName))
+	if err != nil {
+		rel = filepath.Join(sessionDir, callFileName)
+	}
+	return filepath.ToSlash(rel), nil
 }
 
-// updateManifestOpenAI 读-改-写 manifest_openai.json，追加本条记录并刷新统计。
-func (tc *TrajectoryCollector) updateManifestOpenAI(rec *trajectoryTopRecord, relCallPath, sha string) error {
-	path := filepath.Join(tc.dir, openaiManifestFile)
+// writeOpenAI 兼容旧测试/调用，实际走通用 native 写盘。
+func (tc *TrajectoryCollector) writeOpenAI(rec *trajectoryTopRecord) error {
+	if rec.format == "" {
+		rec.format = formatOpenAI
+	}
+	return tc.writeNative(rec, "openai")
+}
+
+// updateManifestAt 读-改-写指定路径的 manifest，追加本条记录并刷新统计。
+// 同一 family/model 一份 manifest；不再生成根目录聚合 manifest / jsonl。
+func (tc *TrajectoryCollector) updateManifestAt(rec *trajectoryTopRecord, relCallPath, sha, path, batchID, format string) error {
 	mf := &manifestFile{
-		BatchID:   "trajectories_openai",
-		Format:    "OpenAI native chat/completions raw request/response",
-		JSONLRule: "one line = one LLM call",
+		BatchID:   batchID,
+		Format:    format,
+		JSONLRule: "one record = one LLM call",
 	}
 	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
 		_ = common.Unmarshal(data, mf)
@@ -458,6 +421,9 @@ func (tc *TrajectoryCollector) updateManifestOpenAI(rec *trajectoryTopRecord, re
 
 	out, err := marshalNoEscapeIndent(mf)
 	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
@@ -489,11 +455,17 @@ func (tc *TrajectoryCollector) recordSaveStats(model string, stream bool, respon
 		tc.statModelOpus46.Add(1)
 	case strings.Contains(lower, "opus-4-7"):
 		tc.statModelOpus47.Add(1)
+	case strings.Contains(lower, "opus-4-8"):
+		tc.statModelOpus48.Add(1)
 	}
 }
 
-// write 把一条记录写盘：sessions/{session}/{ts}__{req}.json + 追加 all_calls.jsonl + 更新 manifest.json。
+// write 把一条 Claude 记录写盘到 collected/{family}/{model}/sessions/{session}/{ts}__{req}.json
+// + 更新该 family/model 目录下的 manifest.json。
 func (tc *TrajectoryCollector) write(rec *trajectoryTopRecord) error {
+	if rec.format == "" {
+		rec.format = formatClaude
+	}
 	pretty, err := marshalNoEscapeIndent(rec)
 	if err != nil {
 		return fmt.Errorf("marshal pretty: %w", err)
@@ -507,43 +479,21 @@ func (tc *TrajectoryCollector) write(rec *trajectoryTopRecord) error {
 		compact = tc.redactSecrets(compact)
 	}
 
-	tsFile := strings.NewReplacer(":", "-", ".", "-").Replace(rec.Timestamp)
-	sessionDir := filepath.Join(tc.dir, "sessions", sanitizePathSegment(rec.SessionID))
-	if err := os.MkdirAll(sessionDir, 0o755); err != nil {
-		return fmt.Errorf("mkdir session dir: %w", err)
-	}
-	callFileName := fmt.Sprintf("%s__%s.json", tsFile, sanitizePathSegment(rec.RequestID))
-	callPath := filepath.Join(sessionDir, callFileName)
-	if err := os.WriteFile(callPath, pretty, 0o644); err != nil {
-		return fmt.Errorf("write call file: %w", err)
+	relCallPath, err := tc.writeCallFile(rec, pretty)
+	if err != nil {
+		return err
 	}
 
 	tc.mu.Lock()
 	defer tc.mu.Unlock()
 
-	if err := tc.appendJSONL(compact); err != nil {
-		return fmt.Errorf("append jsonl: %w", err)
-	}
-
-	relCallPath := filepath.ToSlash(filepath.Join("sessions", sanitizePathSegment(rec.SessionID), callFileName))
 	sum := sha256.Sum256(compact)
-	if err := tc.updateManifest(rec, relCallPath, hex.EncodeToString(sum[:])); err != nil {
+	manifestPath := collectModelManifestPath(tc.dir, rec.model, rec.format)
+	if err := tc.updateManifestAt(rec, relCallPath, hex.EncodeToString(sum[:]), manifestPath,
+		"trajectories", "Anthropic native API call-level raw request/response"); err != nil {
 		return fmt.Errorf("update manifest: %w", err)
 	}
 	return nil
-}
-
-// appendJSONL 向 all_calls.jsonl 追加一行紧凑 JSON。
-func (tc *TrajectoryCollector) appendJSONL(compact []byte) error {
-	path := filepath.Join(tc.dir, "all_calls.jsonl")
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	line := append(append([]byte{}, compact...), '\n')
-	_, err = f.Write(line)
-	return err
 }
 
 // manifestFile manifest.json 的结构。
@@ -565,54 +515,6 @@ type manifestRecord struct {
 	Timestamp         string `json:"timestamp"`
 	CallFile          string `json:"call_file"`
 	SHA256CompactJSON string `json:"sha256_compact_json"`
-}
-
-// updateManifest 读-改-写 manifest.json，追加本条记录并刷新统计。
-func (tc *TrajectoryCollector) updateManifest(rec *trajectoryTopRecord, relCallPath, sha string) error {
-	path := filepath.Join(tc.dir, "manifest.json")
-	mf := &manifestFile{
-		BatchID:   "trajectories",
-		Format:    "Anthropic native API call-level raw request/response",
-		JSONLRule: "one line = one LLM call",
-	}
-	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
-		_ = common.Unmarshal(data, mf)
-	}
-	mf.sessionSet = make(map[string]struct{}, len(mf.Sessions))
-	for _, s := range mf.Sessions {
-		mf.sessionSet[s] = struct{}{}
-	}
-
-	for _, r := range mf.Records {
-		if r.RequestID == rec.RequestID {
-			return nil
-		}
-	}
-
-	mf.Records = append(mf.Records, manifestRecord{
-		SessionID:         rec.SessionID,
-		RequestID:         rec.RequestID,
-		Timestamp:         rec.Timestamp,
-		CallFile:          relCallPath,
-		SHA256CompactJSON: sha,
-	})
-	if _, ok := mf.sessionSet[rec.SessionID]; !ok {
-		mf.sessionSet[rec.SessionID] = struct{}{}
-		mf.Sessions = append(mf.Sessions, rec.SessionID)
-	}
-	mf.SessionCount = len(mf.Sessions)
-	mf.CallCount = len(mf.Records)
-	mf.UpdatedAt = time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
-
-	out, err := marshalNoEscapeIndent(mf)
-	if err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, out, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }
 
 // redactSecrets 替换疑似密钥的子串为占位符。
@@ -845,6 +747,7 @@ type TrajectoryStats struct {
 
 	ModelOpus46 int64 `json:"model_opus_4_6_saved"`
 	ModelOpus47 int64 `json:"model_opus_4_7_saved"`
+	ModelOpus48 int64 `json:"model_opus_4_8_saved"`
 
 	MatchRate   float64 `json:"match_rate"`
 	SaveRate    float64 `json:"save_rate"`
@@ -898,6 +801,7 @@ func (tc *TrajectoryCollector) Stats() TrajectoryStats {
 		TotalOutputTokens:          tc.statOutputTokens.Load(),
 		ModelOpus46:                tc.statModelOpus46.Load(),
 		ModelOpus47:                tc.statModelOpus47.Load(),
+		ModelOpus48:                tc.statModelOpus48.Load(),
 	}
 	st.RejectedTotal = st.RejectedNoSignature + st.RejectedBadStopReason + st.RejectedRequestBadThinking
 	st.MatchRate = ratio(st.Matched, st.Evaluated)
@@ -907,18 +811,19 @@ func (tc *TrajectoryCollector) Stats() TrajectoryStats {
 
 	st.OpenAISaved = tc.statOpenAISaved.Load()
 
-	sessions, calls := tc.readManifestCounts()
-	st.DiskSessionCount = sessions
-	st.DiskCallCount = calls
-
-	oaiSessions, oaiCalls := tc.readManifestCountsAt(openaiManifestFile)
-	st.OpenAIDiskSessions = oaiSessions
-	st.OpenAIDiskCallCount = oaiCalls
+	// 磁盘累计：遍历 collected/{family}/{model}/manifest.json 汇总。
+	allSessions, allCalls, byFamily := tc.collectedManifestCounts()
+	st.DiskSessionCount = allSessions
+	st.DiskCallCount = allCalls
+	// OpenAI/Gemini（gpt + gemini family）单独透出，便于区分原生格式产物。
+	st.OpenAIDiskSessions = byFamily[familyGPT][0] + byFamily[familyGemini][0]
+	st.OpenAIDiskCallCount = byFamily[familyGPT][1] + byFamily[familyGemini][1]
 
 	runtimeSettings := tc.settings(context.Background())
 	st.Enabled = runtimeSettings.Enabled
 	st.PackEnabled = runtimeSettings.AutoPackEnabled
-	st.SellableDir = filepath.Join(tc.dir, sellableSubDir)
+	// 客户导出/打包已停用，sellable 相关字段保留结构、值为停用态（0/旧目录）。
+	st.SellableDir = modelDir(tc.dir, modelDirOpus46)
 	sellable, unqualified, pending, lastPackAt := tc.packStatsSnapshot()
 	st.SellableCount = sellable
 	st.UnqualifiedCount = unqualified
@@ -927,21 +832,31 @@ func (tc *TrajectoryCollector) Stats() TrajectoryStats {
 	return st
 }
 
-// readManifestCounts 从 manifest.json 读取累计 session / call 数量。
-func (tc *TrajectoryCollector) readManifestCounts() (int, int) {
-	return tc.readManifestCountsAt("manifest.json")
-}
-
-// readManifestCountsAt 从指定清单文件读取累计 session / call 数量（兼容 OpenAI 独立清单）。
-func (tc *TrajectoryCollector) readManifestCountsAt(name string) (int, int) {
-	path := filepath.Join(tc.dir, name)
-	data, err := os.ReadFile(path)
-	if err != nil || len(data) == 0 {
-		return 0, 0
+// collectedManifestCounts 遍历 collected/{family}/{model}/manifest.json，
+// 返回 (总 session 数, 总 call 数, family→[session,call] 明细)。
+func (tc *TrajectoryCollector) collectedManifestCounts() (int, int, map[string][2]int) {
+	byFamily := map[string][2]int{}
+	totalSessions, totalCalls := 0, 0
+	manifests, _ := filepath.Glob(filepath.Join(tc.dir, collectedSubDir, "*", "*", "manifest.json"))
+	for _, path := range manifests {
+		data, err := os.ReadFile(path)
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		var mf manifestFile
+		if err := common.Unmarshal(data, &mf); err != nil {
+			continue
+		}
+		totalSessions += mf.SessionCount
+		totalCalls += mf.CallCount
+		// family = collected 下的第一层目录名。
+		rel, err := filepath.Rel(filepath.Join(tc.dir, collectedSubDir), path)
+		if err != nil {
+			continue
+		}
+		family := strings.Split(filepath.ToSlash(rel), "/")[0]
+		cur := byFamily[family]
+		byFamily[family] = [2]int{cur[0] + mf.SessionCount, cur[1] + mf.CallCount}
 	}
-	var mf manifestFile
-	if err := common.Unmarshal(data, &mf); err != nil {
-		return 0, 0
-	}
-	return mf.SessionCount, mf.CallCount
+	return totalSessions, totalCalls, byFamily
 }

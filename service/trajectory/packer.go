@@ -24,10 +24,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-const (
-	sellableSubDir = "sellable"
-	packStateFile  = "pack_state.json"
-)
+const packStateFile = "pack_state.json"
 
 // validator 阈值（normal 档）。
 var (
@@ -207,7 +204,7 @@ func (tc *TrajectoryCollector) quickPackEligibility(lastCallData []byte) string 
 		return "model_not_target"
 	}
 
-	effort := strings.ToLower(strings.TrimSpace(gjson.GetBytes(lastCallData, "thinking_effort").String()))
+	effort := normalizeThinkingEffort(gjson.GetBytes(lastCallData, "thinking_effort").String(), []byte(gjson.GetBytes(lastCallData, "request").Raw))
 	for _, allowed := range tc.settings(context.Background()).AllowedEfforts {
 		if effort == strings.ToLower(strings.TrimSpace(allowed)) {
 			return ""
@@ -333,7 +330,7 @@ func (tc *TrajectoryCollector) validateSegment(calls []gjson.Result) (bool, stri
 	req := longest.Get("request")
 	resp := longest.Get("response.response_data")
 
-	effort := strings.ToLower(strings.TrimSpace(longest.Get("thinking_effort").String()))
+	effort := normalizeThinkingEffort(longest.Get("thinking_effort").String(), []byte(req.Raw))
 	settings := tc.settings(context.Background())
 	matchedEffort := false
 	for _, allowed := range settings.AllowedEfforts {
@@ -479,19 +476,19 @@ type packManifestRecord struct {
 	SHA256CompactJSON string `json:"sha256_compact_json"`
 }
 
-// packSegment 把段内 calls 打成 sellable/{sid}__{seqNo:03d}.zip（原子写）。
+// packSegment 把段内 calls 打成 by-model/claude-opus-4-6/{sid}__{seqNo:03d}.zip（原子写）。
 func (tc *TrajectoryCollector) packSegment(sid string, seqNo int, entries []packCallEntry) (string, error) {
 	if len(entries) == 0 {
 		return "", fmt.Errorf("empty segment for session %s seq=%d", sid, seqNo)
 	}
-	sellableDir := filepath.Join(tc.dir, sellableSubDir)
-	if err := os.MkdirAll(sellableDir, 0o755); err != nil {
-		return "", fmt.Errorf("mkdir sellable: %w", err)
+	opus46OutputDir := modelDir(tc.dir, modelDirOpus46)
+	if err := os.MkdirAll(opus46OutputDir, 0o755); err != nil {
+		return "", fmt.Errorf("mkdir opus-4-6 output: %w", err)
 	}
 
 	sanitizedSID := sanitizePathSegment(sid)
 	batchID := fmt.Sprintf("%s__%03d", sanitizedSID, seqNo)
-	zipPath := filepath.Join(sellableDir, batchID+".zip")
+	zipPath := filepath.Join(opus46OutputDir, batchID+".zip")
 	tmp := zipPath + ".tmp"
 	f, err := os.Create(tmp)
 	if err != nil {
@@ -661,7 +658,7 @@ func (tc *TrajectoryCollector) savePackStateLocked(st *packState) {
 
 // packStatsSnapshot 汇总打包统计。
 func (tc *TrajectoryCollector) packStatsSnapshot() (sellable, unqualified, pending int, lastPackAt string) {
-	zips, _ := filepath.Glob(filepath.Join(tc.dir, sellableSubDir, "*.zip"))
+	zips, _ := filepath.Glob(filepath.Join(modelDir(tc.dir, modelDirOpus46), "*.zip"))
 	sellable = len(zips)
 
 	tc.packMu.Lock()

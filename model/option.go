@@ -52,11 +52,12 @@ func InitOptionMap() {
 	common.OptionMap["DrawingEnabled"] = strconv.FormatBool(common.DrawingEnabled)
 	common.OptionMap["TaskEnabled"] = strconv.FormatBool(common.TaskEnabled)
 	common.OptionMap["DataExportEnabled"] = strconv.FormatBool(common.DataExportEnabled)
-	// 轨迹采集（Trajectory Collection）7 个开关，默认全关 = 零影响。
-	common.OptionMap["trajectory_collection_enabled"] = "false"
-	common.OptionMap["trajectory_admin_only"] = "true"
-	common.OptionMap["trajectory_collect_all_models"] = "false"
-	common.OptionMap["trajectory_allowed_models"] = "claude-opus-4-6,claude-opus-4-7"
+	// 轨迹采集（Trajectory Collection）开关。纯采集模式：默认开启、采全部模型、不限 admin，
+	// claude/gpt/gemini 全部原样留存（过滤/聚合在本地离线做）。
+	common.OptionMap["trajectory_collection_enabled"] = "true"
+	common.OptionMap["trajectory_admin_only"] = "false"
+	common.OptionMap["trajectory_collect_all_models"] = "true"
+	common.OptionMap["trajectory_allowed_models"] = "claude-opus-4-6,claude-opus-4-7,claude-opus-4-8"
 	common.OptionMap["trajectory_allowed_efforts"] = "high,xhigh,max"
 	common.OptionMap["trajectory_auto_pack_enabled"] = "false"
 	common.OptionMap["trajectory_inject_enabled"] = "false"
@@ -608,4 +609,3 @@ func handleConfigUpdate(key, value string) bool {
 
 	return true // 已处理
 }
-
