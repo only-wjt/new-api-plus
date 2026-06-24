@@ -1,39 +1,428 @@
 package trajectory
 
 // exporter.go
-// 客户2 交付：从已落盘的 raw 源（sessions/{sid}/*.json）导出「按 session 聚合」的交付批次。
-// 移植自 sub2api trajectory_exporter.go：什么模型都要、管理员手动触发、
-// 1 session = JSONL 一行（聚合完整对话）+ manifest.csv。准入 R1–R6。
+// 客户2 交付：从统一 raw 源 sessions/{sid}/*.json 导出完整任务 session 目录。
+// 目录形态：by-model/{model}/sessions/{session_id}/*.json（不再按客户分目录，只按 model 分）。
+// 同一原始 session 目录内，只有首个真实 task 文本变化才切新 session；messages 数量回落视为 Cline 压缩，不切分。
 
 import (
-	"archive/zip"
 	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
-
-const trajectoryExportsSubDir = "exports"
 
 // TrajectoryExportResult 导出结果摘要。
 type TrajectoryExportResult struct {
-	Batch         string         `json:"batch"`
-	ZipPath       string         `json:"zip_path"`
-	SessionTotal  int            `json:"session_total"`
-	Exported      int            `json:"exported"`
-	Rejected      int            `json:"rejected"`
-	CallCount     int            `json:"call_count"`
-	RejectReasons map[string]int `json:"reject_reasons"`
+	Batch               string         `json:"batch"`
+	ZipPath             string         `json:"zip_path,omitempty"`
+	OutputDir           string         `json:"output_dir"`
+	SessionTotal        int            `json:"session_total"`
+	Exported            int            `json:"exported"`
+	ExportedSubSessions int            `json:"exported_sub_sessions"`
+	Rejected            int            `json:"rejected"`
+	CallCount           int            `json:"call_count"`
+	RejectReasons       map[string]int `json:"reject_reasons"`
 }
 
-// sessionAggregate 单个 session 聚合后的交付记录。
+type customer2Call struct {
+	fileName string
+	data     []byte
+	root     gjson.Result
+	format   string
+	taskKey  string
+}
+
+type customer2SubSession struct {
+	sessionID string
+	calls     []customer2Call
+}
+
+// ExportSessionJSONL 保留原接口名供 controller 调用；实际导出客户2 目录结构。
+func (tc *TrajectoryCollector) ExportSessionJSONL(nowUnix int64) (*TrajectoryExportResult, error) {
+	return tc.ExportCustomer2(nowUnix)
+}
+
+// ExportCustomer2 按客户2 当前验收脚本口径导出，并按实际模型分目录。
+func (tc *TrajectoryCollector) ExportCustomer2(nowUnix int64) (*TrajectoryExportResult, error) {
+	if tc == nil {
+		return nil, fmt.Errorf("collector 未初始化")
+	}
+	sources := []struct {
+		dir    string
+		format string
+	}{
+		{dir: filepath.Join(tc.dir, "sessions"), format: formatClaude},
+		{dir: filepath.Join(tc.dir, openaiSessionsSubDir), format: formatOpenAI},
+		{dir: filepath.Join(tc.dir, geminiSessionsSubDir), format: formatGemini},
+	}
+	outRoot := filepath.Join(tc.dir, byModelSubDir)
+	if err := os.MkdirAll(outRoot, 0o755); err != nil {
+		return nil, fmt.Errorf("创建交付目录失败: %w", err)
+	}
+
+	result := &TrajectoryExportResult{
+		Batch:         fmt.Sprintf("customer2_%d", nowUnix),
+		OutputDir:     outRoot,
+		RejectReasons: map[string]int{},
+	}
+	for _, source := range sources {
+		dirEntries, err := os.ReadDir(source.dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range dirEntries {
+			if !entry.IsDir() {
+				continue
+			}
+			result.SessionTotal++
+			sid := entry.Name()
+			calls, reason := tc.loadCustomer2Calls(filepath.Join(source.dir, sid), source.format)
+			if reason != "" {
+				result.Rejected++
+				result.RejectReasons[reason]++
+				continue
+			}
+			for _, sub := range splitCustomer2ByTask(sid, calls) {
+				_, reason := validateCustomer2SubSession(sub.calls)
+				if reason != "" {
+					result.Rejected++
+					result.RejectReasons[reason]++
+					continue
+				}
+				if err := exportCustomer2SubSession(outRoot, sub); err != nil {
+					result.Rejected++
+					result.RejectReasons["write_failed"]++
+					tlog("customer2 export write failed: session=%s err=%v", sub.sessionID, err)
+					continue
+				}
+				result.Exported++
+				result.ExportedSubSessions++
+				result.CallCount += len(sub.calls)
+			}
+		}
+	}
+	tlog("customer2 export done: batch=%s total=%d exported=%d rejected=%d calls=%d dir=%s",
+		result.Batch, result.SessionTotal, result.Exported, result.Rejected, result.CallCount, outRoot)
+	return result, nil
+}
+
+func (tc *TrajectoryCollector) loadCustomer2Calls(sessionDir, format string) ([]customer2Call, string) {
+	files := tc.listSessionCallFiles(sessionDir)
+	if len(files) == 0 {
+		return nil, "no_calls"
+	}
+	calls := make([]customer2Call, 0, len(files))
+	for _, fp := range files {
+		data, err := os.ReadFile(fp)
+		if err != nil || !gjson.ValidBytes(data) {
+			return nil, "bad_call_json"
+		}
+		root := gjson.ParseBytes(data)
+		calls = append(calls, customer2Call{
+			fileName: filepath.Base(fp),
+			data:     data,
+			root:     root,
+			format:   format,
+			taskKey:  normalizeCustomer2Task(extractCustomer2TaskForFormat(root, format)),
+		})
+	}
+	return calls, ""
+}
+
+func splitCustomer2ByTask(sid string, calls []customer2Call) []customer2SubSession {
+	out := make([]customer2SubSession, 0, 1)
+	cur := make([]customer2Call, 0, len(calls))
+	curTask := ""
+	seq := 1
+	flush := func() {
+		if len(cur) == 0 {
+			return
+		}
+		subID := sid
+		if len(out) > 0 {
+			subID = fmt.Sprintf("%s__sub%02d", sid, seq)
+		}
+		out = append(out, customer2SubSession{sessionID: subID, calls: cur})
+		seq++
+	}
+	for _, call := range calls {
+		task := call.taskKey
+		if task != "" && curTask != "" && task != curTask {
+			flush()
+			cur = nil
+			curTask = task
+		}
+		if curTask == "" && task != "" {
+			curTask = task
+		}
+		cur = append(cur, call)
+	}
+	flush()
+	return out
+}
+
+func extractCustomer2TaskForFormat(root gjson.Result, format string) string {
+	switch format {
+	case formatOpenAI:
+		return extractCustomer2Task(root.Get("request.messages"))
+	case formatGemini:
+		return extractCustomer2TaskFromGemini(root.Get("request.contents"))
+	default:
+		return extractCustomer2Task(root.Get("request.messages"))
+	}
+}
+
+func extractCustomer2TaskFromGemini(contents gjson.Result) string {
+	if !contents.IsArray() {
+		return ""
+	}
+	for _, item := range contents.Array() {
+		role := item.Get("role").String()
+		if role != "user" && role != "" {
+			continue
+		}
+		text := geminiPartsText(item.Get("parts"))
+		if task := extractXMLLikeBlock(text, "task"); task != "" {
+			return task
+		}
+		if strings.TrimSpace(text) != "" && !customer2LooksMachineUser(text) {
+			return text
+		}
+	}
+	return ""
+}
+
+func extractCustomer2Task(messages gjson.Result) string {
+	if !messages.IsArray() {
+		return ""
+	}
+	for _, msg := range messages.Array() {
+		if msg.Get("role").String() != "user" {
+			continue
+		}
+		text := extractUserText(msg.Get("content"))
+		if task := extractXMLLikeBlock(text, "task"); task != "" {
+			return task
+		}
+		if strings.TrimSpace(text) != "" && !customer2LooksMachineUser(text) {
+			return text
+		}
+	}
+	return ""
+}
+
+func extractXMLLikeBlock(text, tag string) string {
+	lower := strings.ToLower(text)
+	startTag := "<" + tag + ">"
+	endTag := "</" + tag + ">"
+	start := strings.Index(lower, startTag)
+	if start < 0 {
+		return ""
+	}
+	start += len(startTag)
+	end := strings.Index(lower[start:], endTag)
+	if end < 0 {
+		return ""
+	}
+	return strings.TrimSpace(text[start : start+end])
+}
+
+func normalizeCustomer2Task(task string) string {
+	return strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(task))), " ")
+}
+
+func customer2LooksMachineUser(text string) bool {
+	lower := strings.ToLower(strings.TrimSpace(text))
+	if lower == "" {
+		return true
+	}
+	if strings.Contains(lower, "[note]") || strings.Contains(lower, "duplicate read") {
+		return true
+	}
+	for _, marker := range trajectoryMachineUserMarkers {
+		if lower == marker || strings.HasPrefix(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func validateCustomer2SubSession(calls []customer2Call) (int, string) {
+	if len(calls) == 0 {
+		return 0, "empty_sub_session"
+	}
+	for _, call := range calls {
+		resp := call.root.Get("response")
+		rd := resp.Get("response_data")
+		if resp.Get("error").Exists() && !rd.Exists() {
+			return 0, "api_error"
+		}
+		if rd.Get("type").String() == "error" {
+			return 0, "model_error"
+		}
+	}
+	last := calls[len(calls)-1].root
+	model := customer2Model(last)
+	if strings.TrimSpace(model) == "" {
+		return 0, "model_empty"
+	}
+	steps := customer2Steps(last)
+	if steps < 5 {
+		return steps, "steps_lt_5"
+	}
+	rd := last.Get("response.response_data")
+	stop := rd.Get("stop_reason").String()
+	if stop == "max_tokens" {
+		return steps, "last_max_tokens"
+	}
+	if stop != "" && stop != "end_turn" && stop != "tool_use" && stop != "stop_sequence" {
+		return steps, "bad_stop_reason"
+	}
+	if !customer2HasThinkOrContent(last) {
+		return steps, "assistant_no_think_or_content"
+	}
+	return steps, ""
+}
+
+func customer2Model(root gjson.Result) string {
+	if model := root.Get("request.model").String(); model != "" {
+		return model
+	}
+	if model := root.Get("model").String(); model != "" {
+		return model
+	}
+	return ""
+}
+
+func customer2Steps(root gjson.Result) int {
+	if root.Get("request.contents").IsArray() {
+		steps := 0
+		for _, item := range root.Get("request.contents").Array() {
+			role := item.Get("role").String()
+			if role == "user" || role == "" {
+				steps++
+			}
+		}
+		return steps
+	}
+	steps := 0
+	for _, msg := range root.Get("request.messages").Array() {
+		if msg.Get("role").String() == "user" {
+			steps++
+		}
+	}
+	return steps
+}
+
+func customer2HasThinkOrContent(root gjson.Result) bool {
+	if root.Get("response.response_data.events").IsArray() {
+		ok := false
+		root.Get("response.response_data.events").ForEach(func(_, event gjson.Result) bool {
+			if customer2EventHasThinkOrContent(event) {
+				ok = true
+				return false
+			}
+			return true
+		})
+		return ok
+	}
+	if root.Get("request.contents").IsArray() {
+		ok := false
+		root.Get("response.response_data.candidates.0.content.parts").ForEach(func(_, part gjson.Result) bool {
+			if strings.TrimSpace(part.Get("text").String()) != "" || strings.TrimSpace(part.Get("thought").String()) != "" {
+				ok = true
+				return false
+			}
+			return true
+		})
+		return ok
+	}
+	if root.Get("response.response_data.choices").IsArray() {
+		ok := false
+		root.Get("response.response_data.choices").ForEach(func(_, choice gjson.Result) bool {
+			msg := choice.Get("message")
+			if strings.TrimSpace(msg.Get("content").String()) != "" || strings.TrimSpace(msg.Get("reasoning_content").String()) != "" {
+				ok = true
+				return false
+			}
+			return true
+		})
+		return ok
+	}
+	ok := false
+	root.Get("response.response_data.content").ForEach(func(_, blk gjson.Result) bool {
+		switch blk.Get("type").String() {
+		case "text", "thinking":
+			ok = true
+			return false
+		default:
+			return true
+		}
+	})
+	return ok
+}
+
+func customer2EventHasThinkOrContent(event gjson.Result) bool {
+	ok := false
+	event.Get("choices").ForEach(func(_, choice gjson.Result) bool {
+		delta := choice.Get("delta")
+		msg := choice.Get("message")
+		if strings.TrimSpace(delta.Get("content").String()) != "" ||
+			strings.TrimSpace(delta.Get("reasoning_content").String()) != "" ||
+			strings.TrimSpace(msg.Get("content").String()) != "" ||
+			strings.TrimSpace(msg.Get("reasoning_content").String()) != "" {
+			ok = true
+			return false
+		}
+		return true
+	})
+	if ok {
+		return true
+	}
+	event.Get("candidates").ForEach(func(_, candidate gjson.Result) bool {
+		candidate.Get("content.parts").ForEach(func(_, part gjson.Result) bool {
+			if strings.TrimSpace(part.Get("text").String()) != "" || strings.TrimSpace(part.Get("thought").String()) != "" {
+				ok = true
+				return false
+			}
+			return true
+		})
+		return !ok
+	})
+	return ok
+}
+
+func exportCustomer2SubSession(outRoot string, sub customer2SubSession) error {
+	if len(sub.calls) == 0 {
+		return nil
+	}
+	model := customer2Model(sub.calls[len(sub.calls)-1].root)
+	dir := filepath.Join(outRoot, canonicalTrajectoryModel(model), "sessions", sanitizePathSegment(sub.sessionID))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, call := range sub.calls {
+		data := call.data
+		if model := customer2Model(call.root); model != "" {
+			if withModel, err := sjson.SetBytes(data, "model", model); err == nil {
+				data = withModel
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, sanitizePathSegment(call.fileName)), data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// 旧标准化 JSONL 相关校验函数保留，供后续客户二正式 schema 复用。
 type sessionAggregate struct {
 	SessionID      string          `json:"session_id"`
 	Model          string          `json:"model"`
@@ -48,145 +437,6 @@ type sessionAggregate struct {
 	totalOutTokens int64
 }
 
-// ExportSessionJSONL 扫描 sessions/，聚合并按 R1–R6 过滤，导出 zip（delivery.jsonl + manifest.csv）。
-func (tc *TrajectoryCollector) ExportSessionJSONL(nowUnix int64) (*TrajectoryExportResult, error) {
-	if tc == nil {
-		return nil, fmt.Errorf("collector 未初始化")
-	}
-
-	sessRoot := filepath.Join(tc.dir, "sessions")
-	dirEntries, err := os.ReadDir(sessRoot)
-	if err != nil {
-		return nil, fmt.Errorf("读取 sessions 目录失败: %w", err)
-	}
-
-	result := &TrajectoryExportResult{RejectReasons: map[string]int{}}
-	aggregates := make([]sessionAggregate, 0, len(dirEntries))
-
-	for _, e := range dirEntries {
-		if !e.IsDir() {
-			continue
-		}
-		result.SessionTotal++
-		sid := e.Name()
-		agg, reason := tc.aggregateSession(filepath.Join(sessRoot, sid), sid)
-		if reason != "" {
-			result.Rejected++
-			result.RejectReasons[reason]++
-			continue
-		}
-		aggregates = append(aggregates, *agg)
-		result.Exported++
-		result.CallCount += agg.callCount
-	}
-
-	sort.Slice(aggregates, func(i, j int) bool {
-		return aggregates[i].SessionID < aggregates[j].SessionID
-	})
-
-	batch := fmt.Sprintf("session_jsonl_%d", nowUnix)
-	zipPath, werr := tc.writeExportZip(batch, aggregates)
-	if werr != nil {
-		return nil, werr
-	}
-	result.Batch = batch
-	result.ZipPath = zipPath
-
-	tlog("session-jsonl export done: batch=%s total=%d exported=%d rejected=%d calls=%d zip=%s",
-		batch, result.SessionTotal, result.Exported, result.Rejected, result.CallCount, filepath.Base(zipPath))
-	return result, nil
-}
-
-// exportMaxSessionBytes 单个 session 参与导出的体积上限（最后一个 call 文件大小，含完整历史）。
-// 超过则跳过该 session，防止超长会话把整段 messages 数组聚合进内存导致 OOM。
-// 可由 TRAJECTORY_EXPORT_MAX_SESSION_MB 调整，默认 64MiB。
-func exportMaxSessionBytes() int64 {
-	const defMB = 64
-	mb := defMB
-	if raw := strings.TrimSpace(os.Getenv("TRAJECTORY_EXPORT_MAX_SESSION_MB")); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-			mb = n
-		}
-	}
-	return int64(mb) * 1024 * 1024
-}
-
-// aggregateSession 读取一个 session 的全部 call 文件，聚合成交付记录，并跑 R1–R6。
-func (tc *TrajectoryCollector) aggregateSession(sessionDir, sid string) (*sessionAggregate, string) {
-	files := tc.listSessionCallFiles(sessionDir)
-	if len(files) == 0 {
-		return nil, "no_calls"
-	}
-
-	lastFile := files[len(files)-1]
-	// 体积守卫：最后一个 call 文件含完整历史，是聚合内存占用的代表。超限跳过该 session。
-	if fi, statErr := os.Stat(lastFile); statErr == nil && fi.Size() > exportMaxSessionBytes() {
-		return nil, "session_too_large"
-	}
-
-	lastData, err := os.ReadFile(lastFile)
-	if err != nil || !gjson.ValidBytes(lastData) {
-		return nil, "bad_last_call"
-	}
-	lastRoot := gjson.ParseBytes(lastData)
-	req := lastRoot.Get("request")
-	resp := lastRoot.Get("response.response_data")
-
-	msgsResult := req.Get("messages")
-	if !msgsResult.IsArray() {
-		return nil, "no_messages"
-	}
-
-	fullMessages := make([]json.RawMessage, 0, len(msgsResult.Array())+1)
-	for _, m := range msgsResult.Array() {
-		fullMessages = append(fullMessages, json.RawMessage(m.Raw))
-	}
-	respContent := resp.Get("content")
-	if respContent.Exists() {
-		asstTurn := fmt.Sprintf(`{"role":"assistant","content":%s}`, respContent.Raw)
-		fullMessages = append(fullMessages, json.RawMessage(asstTurn))
-	}
-
-	var totalIn, totalOut int64
-	lastStop := resp.Get("stop_reason").String()
-	for _, fp := range files {
-		data, rerr := os.ReadFile(fp)
-		if rerr != nil || !gjson.ValidBytes(data) {
-			continue
-		}
-		rd := gjson.GetBytes(data, "response.response_data")
-		totalIn += rd.Get("usage.input_tokens").Int()
-		totalOut += rd.Get("usage.output_tokens").Int()
-	}
-
-	agg := &sessionAggregate{
-		SessionID:      sid,
-		Model:          req.Get("model").String(),
-		ThinkingEffort: lastRoot.Get("thinking_effort").String(),
-		callCount:      len(files),
-		lastStopReason: lastStop,
-		totalInTokens:  totalIn,
-		totalOutTokens: totalOut,
-	}
-	if tools := req.Get("tools"); tools.Exists() {
-		agg.Tools = json.RawMessage(tools.Raw)
-	}
-	if usage := resp.Get("usage"); usage.Exists() {
-		agg.Usage = json.RawMessage(usage.Raw)
-	}
-	msgsBytes, merr := marshalRawArray(fullMessages)
-	if merr != nil {
-		return nil, "marshal_messages"
-	}
-	agg.Messages = msgsBytes
-
-	if reason := validateSessionR1toR6(req, msgsResult, resp); reason != "" {
-		return nil, reason
-	}
-	return agg, ""
-}
-
-// marshalRawArray 把若干 json.RawMessage 拼成一个 JSON 数组字节。
 func marshalRawArray(items []json.RawMessage) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	buf.WriteByte('[')
@@ -203,11 +453,8 @@ func marshalRawArray(items []json.RawMessage) (json.RawMessage, error) {
 	return json.RawMessage(buf.Bytes()), nil
 }
 
-// validateSessionR1toR6 按交付指南 R1–R6 对整 session 做准入判定。
 func validateSessionR1toR6(req, msgs, resp gjson.Result) string {
 	msgArr := msgs.Array()
-
-	// R2：首条消息 role 必须是 user 或 system。
 	if len(msgArr) == 0 {
 		return "R2_empty_messages"
 	}
@@ -215,7 +462,6 @@ func validateSessionR1toR6(req, msgs, resp gjson.Result) string {
 	if firstRole != "user" && firstRole != "system" {
 		return "R2_first_role"
 	}
-
 	asstContents := make([]gjson.Result, 0, len(msgArr)+1)
 	realUserCount := 0
 	machineUserCount := 0
@@ -240,16 +486,12 @@ func validateSessionR1toR6(req, msgs, resp gjson.Result) string {
 		}
 	}
 	asstContents = append(asstContents, resp.Get("content"))
-
-	// R1：真实 user ≥ 2 且 assistant ≥ 2。
 	if realUserCount < 2 {
 		return "R1_user_lt_2"
 	}
 	if len(asstContents) < 2 {
 		return "R1_assistant_lt_2"
 	}
-
-	// R3：至少一次 tool_use。
 	hasToolUse := false
 	for _, cont := range asstContents {
 		iterContentBlocks(cont, func(b gjson.Result) {
@@ -261,8 +503,6 @@ func validateSessionR1toR6(req, msgs, resp gjson.Result) string {
 	if !hasToolUse {
 		return "R3_no_tool_use"
 	}
-
-	// R4：所有被调用工具名都能在 request.tools 找到。
 	tools := req.Get("tools")
 	if !tools.IsArray() || len(tools.Array()) == 0 {
 		return "R4_no_tools_def"
@@ -284,24 +524,18 @@ func validateSessionR1toR6(req, msgs, resp gjson.Result) string {
 			return "R4_unknown_tool"
 		}
 	}
-
-	// R5：除末轮外，tool_use 与 tool_result 100% 配对。
 	if reason := validateToolPairingR5(asstContents, msgArr); reason != "" {
 		return reason
 	}
-
-	// R6：机器轮占比 < 25%。
 	if nonToolUserCount > 0 {
 		ratio := float64(machineUserCount) / float64(nonToolUserCount)
 		if ratio >= 0.25 {
 			return "R6_machine_ratio"
 		}
 	}
-
 	return ""
 }
 
-// userTurnKind 区分 user 轮类型（R6 口径）。
 type userTurnKind int
 
 const (
@@ -312,7 +546,6 @@ const (
 
 var trajectoryMachineUserMarkers = []string{"heartbeat", "cron", "no_reply", "[heartbeat]", "[cron]"}
 
-// classifyUserTurn 判定一个 user message 的类型。
 func classifyUserTurn(content gjson.Result) userTurnKind {
 	hasToolResult := false
 	if content.IsArray() {
@@ -326,7 +559,6 @@ func classifyUserTurn(content gjson.Result) userTurnKind {
 	if hasToolResult {
 		return userTurnToolResult
 	}
-
 	text := strings.TrimSpace(extractUserText(content))
 	if text == "" {
 		return userTurnMachine
@@ -347,7 +579,6 @@ func classifyUserTurn(content gjson.Result) userTurnKind {
 	return userTurnReal
 }
 
-// extractUserText 从 user message 的 content 提取纯文本。
 func extractUserText(content gjson.Result) string {
 	if content.Type == gjson.String {
 		return content.String()
@@ -363,7 +594,6 @@ func extractUserText(content gjson.Result) string {
 	return b.String()
 }
 
-// validateToolPairingR5 校验 tool_use ↔ tool_result 配对（除末轮外 100%）。
 func validateToolPairingR5(asstContents []gjson.Result, msgArr []gjson.Result) string {
 	resultIDs := make(map[string]struct{})
 	for _, m := range msgArr {
@@ -376,7 +606,6 @@ func validateToolPairingR5(asstContents []gjson.Result, msgArr []gjson.Result) s
 			}
 		})
 	}
-
 	lastIdx := len(asstContents) - 1
 	for i, cont := range asstContents {
 		if i == lastIdx {
@@ -397,95 +626,13 @@ func validateToolPairingR5(asstContents []gjson.Result, msgArr []gjson.Result) s
 	return ""
 }
 
-// writeExportZip 把聚合记录写成 exports/{batch}.zip（delivery.jsonl + manifest.csv，原子写）。
-func (tc *TrajectoryCollector) writeExportZip(batch string, aggregates []sessionAggregate) (string, error) {
-	exportDir := filepath.Join(tc.dir, trajectoryExportsSubDir)
-	if err := os.MkdirAll(exportDir, 0o755); err != nil {
-		return "", fmt.Errorf("mkdir exports: %w", err)
-	}
-	zipPath := filepath.Join(exportDir, batch+".zip")
-	tmp := zipPath + ".tmp"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return "", fmt.Errorf("create export zip tmp: %w", err)
-	}
-	zw := zip.NewWriter(f)
-	fail := func(format string, a ...any) (string, error) {
-		_ = zw.Close()
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return "", fmt.Errorf(format, a...)
-	}
-
-	var jsonlBuf bytes.Buffer
-	for _, agg := range aggregates {
-		line, merr := marshalNoEscape(struct {
-			SessionID string          `json:"session_id"`
-			Model     string          `json:"model"`
-			Tools     json.RawMessage `json:"tools,omitempty"`
-			Messages  json.RawMessage `json:"messages"`
-			Usage     json.RawMessage `json:"usage,omitempty"`
-		}{
-			SessionID: agg.SessionID,
-			Model:     agg.Model,
-			Tools:     agg.Tools,
-			Messages:  agg.Messages,
-			Usage:     agg.Usage,
-		})
-		if merr != nil {
-			return fail("marshal session line: %w", merr)
-		}
-		jsonlBuf.Write(line)
-		jsonlBuf.WriteByte('\n')
-	}
-	if w, cerr := zw.Create("delivery.jsonl"); cerr != nil {
-		return fail("zip create delivery.jsonl: %w", cerr)
-	} else if _, werr := w.Write(jsonlBuf.Bytes()); werr != nil {
-		return fail("zip write delivery.jsonl: %w", werr)
-	}
-
-	var csvBuf bytes.Buffer
-	cw := csv.NewWriter(&csvBuf)
-	if err := cw.Write([]string{
-		"session_id", "call_count", "last_stop_reason", "model",
-		"thinking_effort", "total_input_tokens", "total_output_tokens",
-	}); err != nil {
-		return fail("csv header: %w", err)
-	}
-	for _, agg := range aggregates {
-		if err := cw.Write([]string{
-			agg.SessionID,
-			strconv.Itoa(agg.callCount),
-			agg.lastStopReason,
-			agg.Model,
-			agg.ThinkingEffort,
-			strconv.FormatInt(agg.totalInTokens, 10),
-			strconv.FormatInt(agg.totalOutTokens, 10),
-		}); err != nil {
-			return fail("csv row: %w", err)
+func exportMaxSessionBytes() int64 {
+	const defMB = 64
+	mb := defMB
+	if raw := strings.TrimSpace(os.Getenv("TRAJECTORY_EXPORT_MAX_SESSION_MB")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			mb = n
 		}
 	}
-	cw.Flush()
-	if err := cw.Error(); err != nil {
-		return fail("csv flush: %w", err)
-	}
-	if w, cerr := zw.Create("manifest.csv"); cerr != nil {
-		return fail("zip create manifest.csv: %w", cerr)
-	} else if _, werr := w.Write(csvBuf.Bytes()); werr != nil {
-		return fail("zip write manifest.csv: %w", werr)
-	}
-
-	if err := zw.Close(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return "", fmt.Errorf("export zip close: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return "", fmt.Errorf("close export zip: %w", err)
-	}
-	if err := os.Rename(tmp, zipPath); err != nil {
-		return "", fmt.Errorf("rename export zip: %w", err)
-	}
-	return zipPath, nil
+	return int64(mb) * 1024 * 1024
 }

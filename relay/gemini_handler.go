@@ -15,6 +15,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/trajectory"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/types"
 
@@ -165,6 +166,9 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 
 		logger.LogDebug(c, "Gemini request body: "+string(jsonData))
 
+		if info.RelayFormat == types.RelayFormatGemini {
+			jsonData = trajectory.BeforeForwardGemini(c, info.OriginModelName, info.IsStream, jsonData)
+		}
 		requestBody = bytes.NewReader(jsonData)
 	}
 

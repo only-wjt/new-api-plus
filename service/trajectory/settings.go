@@ -36,7 +36,7 @@ const (
 	optKeyInjectEnabled    = "trajectory_inject_enabled"
 )
 
-var defaultTrajectoryAllowedModels = []string{"claude-opus-4-6", "claude-opus-4-7"}
+var defaultTrajectoryAllowedModels = []string{"claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8"}
 var defaultTrajectoryAllowedEfforts = []string{"high", "xhigh", "max"}
 
 // 5s 缓存，避免每个请求都解析 OptionMap。
@@ -61,9 +61,9 @@ func GetSettings() Settings {
 		return cloneSettings(c.s)
 	}
 	s := Settings{
-		Enabled:          optBool(optKeyEnabled, false),
-		AdminOnly:        optBool(optKeyAdminOnly, true),
-		CollectAllModels: optBool(optKeyCollectAllModels, false),
+		Enabled:          optBool(optKeyEnabled, true),
+		AdminOnly:        optBool(optKeyAdminOnly, false),
+		CollectAllModels: optBool(optKeyCollectAllModels, true),
 		AllowedModels:    optCSV(optKeyAllowedModels, defaultTrajectoryAllowedModels),
 		AllowedEfforts:   optCSV(optKeyAllowedEfforts, defaultTrajectoryAllowedEfforts),
 		AutoPackEnabled:  optBool(optKeyAutoPackEnabled, false),

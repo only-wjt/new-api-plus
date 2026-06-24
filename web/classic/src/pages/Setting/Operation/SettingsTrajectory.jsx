@@ -49,9 +49,9 @@ export default function SettingsTrajectory(props) {
   const [modelOptions, setModelOptions] = useState([]);
   const [modelLoadInfo, setModelLoadInfo] = useState('');
   const [inputs, setInputs] = useState({
-    trajectory_collection_enabled: false,
-    trajectory_admin_only: true,
-    trajectory_collect_all_models: false,
+    trajectory_collection_enabled: true,
+    trajectory_admin_only: false,
+    trajectory_collect_all_models: true,
     trajectory_allowed_models: '',
     trajectory_allowed_efforts: '',
     trajectory_auto_pack_enabled: false,

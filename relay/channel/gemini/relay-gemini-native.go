@@ -12,6 +12,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/trajectory"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
@@ -43,6 +44,9 @@ func GeminiTextGenerationHandler(c *gin.Context, info *relaycommon.RelayInfo, re
 
 	// 计算使用量（基于 UsageMetadata）
 	usage := buildUsageFromGeminiMetadata(geminiResponse.UsageMetadata, info.GetEstimatePromptTokens())
+
+	// 轨迹采集 hook(d)：Gemini 原生响应原样落盘。
+	trajectory.SubmitNonStreamGemini(c, resp.Header.Get("x-request-id"), responseBody)
 
 	service.IOCopyBytesGracefully(c, resp, responseBody)
 
@@ -85,13 +89,16 @@ func NativeGeminiEmbeddingHandler(c *gin.Context, resp *http.Response, info *rel
 func GeminiTextGenerationStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.NewAPIError) {
 	helper.SetEventStreamHeaders(c)
 
-	return geminiStreamHandler(c, info, resp, func(data string, geminiResponse *dto.GeminiChatResponse) bool {
-		err := helper.StringData(c, data)
-		if err != nil {
-			logger.LogError(c, "failed to write stream data: "+err.Error())
+	usage, err := geminiStreamHandler(c, info, resp, func(data string, geminiResponse *dto.GeminiChatResponse) bool {
+		trajectory.AppendStreamEvent(c, data)
+		writeErr := helper.StringData(c, data)
+		if writeErr != nil {
+			logger.LogError(c, "failed to write stream data: "+writeErr.Error())
 			return false
 		}
 		info.SendResponseCount++
 		return true
 	})
+	trajectory.SubmitStreamGemini(c, "")
+	return usage, err
 }

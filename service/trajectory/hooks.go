@@ -12,6 +12,7 @@ import (
 
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 // gin.Context 中存放采集上下文的 key。
@@ -21,6 +22,7 @@ const captureKey = "trajectory_capture"
 const (
 	formatClaude = "claude"
 	formatOpenAI = "openai"
+	formatGemini = "gemini"
 )
 
 // trajectoryCapture 单次请求的采集上下文，挂在 gin.Context 上。
@@ -135,7 +137,7 @@ func BeforeForward(c *gin.Context, modelName, effort string, stream bool, body [
 	cap := &trajectoryCapture{
 		sessionID:      orUUID(sessionHash(body)),
 		model:          modelName,
-		thinkingEffort: strings.ToLower(strings.TrimSpace(effort)),
+		thinkingEffort: normalizeThinkingEffort(effort, finalBody),
 		format:         formatClaude,
 		timestamp:      time.Now().UTC(),
 		requestBody:    reqCopy,
@@ -145,11 +147,29 @@ func BeforeForward(c *gin.Context, modelName, effort string, stream bool, body [
 	return finalBody
 }
 
+// normalizeThinkingEffort 统一客户1打包使用的 thinking effort 口径。
+// 优先使用 output_config.effort；老式 thinking.enabled/adaptive 请求没有 effort 时，按 high 兜底。
+func normalizeThinkingEffort(effort string, reqBody []byte) string {
+	if v := strings.ToLower(strings.TrimSpace(effort)); v != "" {
+		return v
+	}
+	if v := strings.ToLower(strings.TrimSpace(gjson.GetBytes(reqBody, "output_config.effort").String())); v != "" {
+		return v
+	}
+	switch strings.ToLower(strings.TrimSpace(gjson.GetBytes(reqBody, "thinking.type").String())) {
+	case "enabled", "adaptive":
+		return "high"
+	default:
+		return ""
+	}
+}
+
 // BeforeForwardOpenAI 转发前钩子(a) —— OpenAI 原生格式链路专用。
 // 与 BeforeForward 同构，区别：
 //   - format=openai，下游走 OpenAI 原样存管线（不重组、不做 Anthropic 质检、独立目录）。
 //   - 不调 injectForCollection（那是 Anthropic thinking/system 注入，对 OpenAI 不安全）。
 //   - sessionID 走 sessionHashOpenAI（OpenAI 无 metadata.user_id）。
+//
 // 返回值即原 body（OpenAI 路径不注入），调用方仍以返回值为准以保持调用约定一致。
 func BeforeForwardOpenAI(c *gin.Context, modelName, effort string, stream bool, body []byte) []byte {
 	tc := Get()
@@ -179,6 +199,39 @@ func BeforeForwardOpenAI(c *gin.Context, modelName, effort string, stream bool, 
 		timestamp:      time.Now().UTC(),
 		requestBody:    reqCopy,
 		stream:         stream,
+	}
+	c.Set(captureKey, cap)
+	return body
+}
+
+// BeforeForwardGemini 转发前钩子(a) —— Gemini 原生格式链路专用。
+func BeforeForwardGemini(c *gin.Context, modelName string, stream bool, body []byte) []byte {
+	tc := Get()
+	if tc == nil || !tc.Enabled() || c == nil {
+		return body
+	}
+	s := GetSettings()
+	if !s.Enabled {
+		return body
+	}
+	tc.statEvaluated.Add(1)
+	if !modelInScope(modelName, s) {
+		return body
+	}
+	if s.AdminOnly && !apiKeyIsAdmin(c) {
+		return body
+	}
+	tc.statMatched.Add(1)
+
+	reqCopy := make([]byte, len(body))
+	copy(reqCopy, body)
+	cap := &trajectoryCapture{
+		sessionID:   orUUID(sessionHashGemini(body)),
+		model:       modelName,
+		format:      formatGemini,
+		timestamp:   time.Now().UTC(),
+		requestBody: reqCopy,
+		stream:      stream,
 	}
 	c.Set(captureKey, cap)
 	return body
@@ -254,6 +307,35 @@ func SubmitNonStreamOpenAI(c *gin.Context, upstreamRequestID string, respBody []
 	}
 	cap.finalizeRequestID(upstreamRequestID)
 	tc.SubmitOpenAI(cap, respBody)
+}
+
+// SubmitStreamGemini 流式钩子(c) —— Gemini 原生格式专用，原样打包 SSE JSON 事件。
+func SubmitStreamGemini(c *gin.Context, upstreamRequestID string) {
+	tc := Get()
+	if tc == nil {
+		return
+	}
+	cap := getCapture(c)
+	if cap == nil || cap.format != formatGemini || len(cap.streamEvents) == 0 {
+		return
+	}
+	respBody := packOpenAIStreamEvents(cap.streamEvents)
+	cap.finalizeRequestID(upstreamRequestID)
+	tc.SubmitGemini(cap, respBody)
+}
+
+// SubmitNonStreamGemini 非流式钩子(d) —— Gemini 原生格式专用。原样存上游响应体。
+func SubmitNonStreamGemini(c *gin.Context, upstreamRequestID string, respBody []byte) {
+	tc := Get()
+	if tc == nil {
+		return
+	}
+	cap := getCapture(c)
+	if cap == nil || cap.format != formatGemini {
+		return
+	}
+	cap.finalizeRequestID(upstreamRequestID)
+	tc.SubmitGemini(cap, respBody)
 }
 
 // packOpenAIStreamEvents 把 OpenAI 流式 SSE 的 data 事件序列原样打包成一个 JSON 对象：

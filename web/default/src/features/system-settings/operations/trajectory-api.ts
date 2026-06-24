@@ -42,6 +42,7 @@ export interface TrajectoryStats {
   total_output_tokens: number
   model_opus_4_6_saved: number
   model_opus_4_7_saved: number
+  model_opus_4_8_saved: number
   match_rate: number
   save_rate: number
   end_turn_rate: number
@@ -58,9 +59,11 @@ export interface TrajectoryStats {
 // 对应后端 service/trajectory/exporter.go 的 TrajectoryExportResult。
 export interface TrajectoryExportResult {
   batch: string
-  zip_path: string
+  zip_path?: string
+  output_dir: string
   session_total: number
   exported: number
+  exported_sub_sessions: number
   rejected: number
   call_count: number
   reject_reasons: Record<string, number>
