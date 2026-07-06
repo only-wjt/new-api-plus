@@ -305,8 +305,8 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		}
 	}
 
-	// 计算实际应扣费额度: totalTokens * modelRatio * groupRatio * tdMultiplier * otherMultiplier
-	actualQuota := int(float64(totalTokens) * modelRatio * finalGroupRatio * tdMultiplier * otherMultiplier)
+	// 计算实际应扣费额度: totalTokens * modelRatio * groupRatio * tdMultiplier * otherMultiplier（饱和转换，防止溢出成负数）
+	actualQuota := common.QuotaFromFloat(float64(totalTokens) * modelRatio * finalGroupRatio * tdMultiplier * otherMultiplier)
 
 	reason := fmt.Sprintf("token重算：tokens=%d, modelRatio=%.2f, groupRatio=%.2f, tdMultiplier=%.2f, otherMultiplier=%.4f", totalTokens, modelRatio, finalGroupRatio, tdMultiplier, otherMultiplier)
 	RecalculateTaskQuota(ctx, task, actualQuota, reason)
