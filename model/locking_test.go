@@ -23,16 +23,17 @@ func TestLockForUpdateEmitsRowLock(t *testing.T) {
 		return lockForUpdate(dummyDB).Where("id = ?", 1).Find(&rows).Statement.SQL.String()
 	}
 
+	// 本 fork 用 common.UsingSQLite 布尔标志判断数据库类型（无 SetDatabaseTypes）。
+	origSQLite := common.UsingSQLite
 	t.Cleanup(func() {
-		common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
+		common.UsingSQLite = origSQLite
 	})
 
-	common.SetDatabaseTypes(common.DatabaseTypeMySQL, common.DatabaseTypeSQLite)
+	// 非 SQLite（MySQL/PostgreSQL）应发出 FOR UPDATE
+	common.UsingSQLite = false
 	assert.Contains(t, buildSQL(), "FOR UPDATE")
 
-	common.SetDatabaseTypes(common.DatabaseTypePostgreSQL, common.DatabaseTypeSQLite)
-	assert.Contains(t, buildSQL(), "FOR UPDATE")
-
-	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
+	// SQLite 无 FOR UPDATE 语法，应跳过
+	common.UsingSQLite = true
 	assert.NotContains(t, buildSQL(), "FOR UPDATE")
 }

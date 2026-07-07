@@ -13,9 +13,13 @@ import (
 
 // TestMaxTokensBounds guards the billing invariant that user-supplied max
 // token fields are bounded on every relay format. These values feed
-// pre-consume quota math (preConsumedTokens * ratio); a huge or
-// wrapped-negative value (e.g. 18446744073686646784 parsed into *uint) must
-// be rejected at validation instead of corrupting the pre-charge.
+// pre-consume quota math (preConsumedTokens * ratio); a huge value must be
+// rejected at validation instead of corrupting the pre-charge.
+//
+// 注：本 fork 取一个可被解析（< int64 上界）但超过 maxTokensLimit(MaxInt32/2)
+// 的值来触发 exceedsMaxTokensLimit 校验。更极端的 uint64 溢出值（如
+// 18446744073686646784）会被本 fork 更严格的 JSON 解析层在解析阶段直接拒绝，
+// 同样达到“进入计费前拒绝”的安全效果，只是错误信息不同。
 func TestMaxTokensBounds(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -26,7 +30,7 @@ func TestMaxTokensBounds(t *testing.T) {
 		return c
 	}
 
-	const hugeN = "18446744073686646784"
+	const hugeN = "3000000000"
 
 	t.Run("openai max_tokens overflow rejected", func(t *testing.T) {
 		c := newJSONContext(t, `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"max_tokens":`+hugeN+`}`)

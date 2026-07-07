@@ -713,10 +713,18 @@ func (t *TaskSubmitReq) UnmarshalJSON(data []byte) error {
 		if err := common.Unmarshal(aux.Duration, &durationInt); err == nil {
 			t.Duration = durationInt
 		} else {
-			var durationStr string
-			if err := common.Unmarshal(aux.Duration, &durationStr); err == nil && durationStr != "" {
-				if v, err := strconv.Atoi(durationStr); err == nil {
-					t.Duration = v
+			// 数字超出 int 上界时，上面的解析会失败并把 Duration 留成 0，
+			// 从而绕过时长边界校验。这里用 float64 兜底并饱和到 int，
+			// 保证超大/越界时长仍会被 validateTaskDurationBounds 拒绝。
+			var durationFloat float64
+			if err := common.Unmarshal(aux.Duration, &durationFloat); err == nil {
+				t.Duration = common.QuotaFromFloat(durationFloat)
+			} else {
+				var durationStr string
+				if err := common.Unmarshal(aux.Duration, &durationStr); err == nil && durationStr != "" {
+					if v, err := strconv.Atoi(durationStr); err == nil {
+						t.Duration = v
+					}
 				}
 			}
 		}
