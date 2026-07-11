@@ -86,11 +86,11 @@ type RequestTrendPoint struct {
 }
 
 type OverviewResp struct {
-	System        OverviewSystem               `json:"system"`
-	Business      OverviewBusiness             `json:"business"`
-	RequestTrend  []RequestTrendPoint          `json:"request_trend"`
-	SystemTrend   []common.SystemStatusSnapshot `json:"system_trend"`
-	TopModels     []TopModel                   `json:"top_models"`
+	System       OverviewSystem                `json:"system"`
+	Business     OverviewBusiness              `json:"business"`
+	RequestTrend []RequestTrendPoint           `json:"request_trend"`
+	SystemTrend  []common.SystemStatusSnapshot `json:"system_trend"`
+	TopModels    []TopModel                    `json:"top_models"`
 }
 
 // GetMonitorOverview 获取概览数据
@@ -208,7 +208,7 @@ func hourTruncExpr() string {
 
 // groupColExpr 返回 group 列的引用表达式（group 是保留字）
 func groupColExpr() string {
-	if common.UsingPostgreSQL {
+	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
 		return `"group"`
 	}
 	return "`group`"
@@ -239,7 +239,7 @@ func buildHourlyRequestTrend(start, end int64) []RequestTrendPoint {
 	}
 	var consumeStats []hourStat
 	model.LOG_DB.Model(&model.Log{}).
-		Select(hourExpr + ", COUNT(*) as count").
+		Select(hourExpr+", COUNT(*) as count").
 		Where("created_at >= ? AND created_at <= ? AND type = ?", start, end, model.LogTypeConsume).
 		Group("hour_ts").
 		Scan(&consumeStats)
@@ -252,7 +252,7 @@ func buildHourlyRequestTrend(start, end int64) []RequestTrendPoint {
 	// 查询错误日志
 	var errorStats []hourStat
 	model.LOG_DB.Model(&model.Log{}).
-		Select(hourExpr + ", COUNT(*) as count").
+		Select(hourExpr+", COUNT(*) as count").
 		Where("created_at >= ? AND created_at <= ? AND type = ?", start, end, model.LogTypeError).
 		Group("hour_ts").
 		Scan(&errorStats)
@@ -297,14 +297,14 @@ type ChannelStabilityItem struct {
 // GetChannelStability 获取所有渠道的稳定性数据
 func GetChannelStability(start, end int64) []ChannelStabilityItem {
 	var channels []model.Channel
-	model.DB.Select("id, name, type, status, "+groupColExpr()).Find(&channels)
+	model.DB.Select("id, name, type, status, " + groupColExpr()).Find(&channels)
 
 	// 用一次查询拿到所有渠道的统计
 	type chanStat struct {
-		ChannelID    int
-		TotalReq     int64
-		ErrorCount   int64
-		AvgUseTime   float64
+		ChannelID  int
+		TotalReq   int64
+		ErrorCount int64
+		AvgUseTime float64
 	}
 
 	var consumeStats []chanStat
@@ -564,7 +564,7 @@ func buildChannelHourlyTrend(channelID int, start, end int64) []ChannelTrendPoin
 	}
 	var consumeStats []hourAgg
 	model.LOG_DB.Model(&model.Log{}).
-		Select(hourExpr + ", COUNT(*) as count, AVG(use_time) as avg_rt").
+		Select(hourExpr+", COUNT(*) as count, AVG(use_time) as avg_rt").
 		Where("channel_id = ? AND created_at >= ? AND created_at <= ? AND type = ?",
 			channelID, start, end, model.LogTypeConsume).
 		Group("hour_ts").
@@ -578,7 +578,7 @@ func buildChannelHourlyTrend(channelID int, start, end int64) []ChannelTrendPoin
 
 	var errorStats []hourAgg
 	model.LOG_DB.Model(&model.Log{}).
-		Select(hourExpr + ", COUNT(*) as count").
+		Select(hourExpr+", COUNT(*) as count").
 		Where("channel_id = ? AND created_at >= ? AND created_at <= ? AND type = ?",
 			channelID, start, end, model.LogTypeError).
 		Group("hour_ts").
@@ -637,7 +637,7 @@ func groupByBusinessGroup(start, end int64) []GroupStabilityItem {
 
 	var consumeStats []groupAgg
 	model.LOG_DB.Model(&model.Log{}).
-		Select(groupCol + " as " + groupCol + ", COUNT(*) as count, AVG(use_time) as avg_rt").
+		Select(groupCol+" as "+groupCol+", COUNT(*) as count, AVG(use_time) as avg_rt").
 		Where("created_at >= ? AND created_at <= ? AND type = ?", start, end, model.LogTypeConsume).
 		Group(groupCol).
 		Scan(&consumeStats)
@@ -649,7 +649,7 @@ func groupByBusinessGroup(start, end int64) []GroupStabilityItem {
 
 	var errorStats []groupAgg
 	model.LOG_DB.Model(&model.Log{}).
-		Select(groupCol + " as " + groupCol + ", COUNT(*) as count").
+		Select(groupCol+" as "+groupCol+", COUNT(*) as count").
 		Where("created_at >= ? AND created_at <= ? AND type = ?", start, end, model.LogTypeError).
 		Group(groupCol).
 		Scan(&errorStats)
@@ -823,11 +823,11 @@ func groupByChannelType(start, end int64) []GroupStabilityItem {
 		Scan(&errorStats)
 
 	type typeAgg struct {
-		Total     int64
-		Errors    int64
-		Success   int64
-		AvgRTSum  float64
-		AvgRTCnt  int
+		Total    int64
+		Errors   int64
+		Success  int64
+		AvgRTSum float64
+		AvgRTCnt int
 	}
 	typeAggs := make(map[int]*typeAgg)
 
@@ -906,14 +906,14 @@ func GetAlertStats(start, end int64) AlertStatsResp {
 	}
 	// 按日期聚合 — 兼容 SQLite / MySQL / PostgreSQL
 	dateExpr := "DATE(created_at)"
-	if common.UsingSQLite {
+	if common.UsingMainDatabase(common.DatabaseTypeSQLite) {
 		dateExpr = "date(created_at)"
-	} else if common.UsingPostgreSQL {
+	} else if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
 		dateExpr = "TO_CHAR(created_at, 'YYYY-MM-DD')"
 	}
 	var trendStats []dateStat
 	model.DB.Model(&model.AlertHistory{}).
-		Select(dateExpr + " as date, COUNT(*) as count").
+		Select(dateExpr+" as date, COUNT(*) as count").
 		Where("created_at >= ? AND created_at <= ?", time.Unix(start, 0), time.Unix(end, 0)).
 		Group(dateExpr).
 		Order("date ASC").

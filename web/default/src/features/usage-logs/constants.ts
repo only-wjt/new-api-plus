@@ -19,8 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 /**
  * Shared constants for usage logs feature
  */
-import type { StatusBadgeProps } from '@/components/status-badge'
-import type { LogStatistics, LogCategory } from './types'
+import type { StatusVariant } from "@/components/status-badge";
+
+import type { LogStatistics, LogCategory } from "./types";
 
 // ============================================================================
 // Default Values
@@ -33,7 +34,7 @@ export const DEFAULT_LOG_STATS: LogStatistics = {
   quota: 0,
   rpm: 0,
   tpm: 0,
-}
+};
 
 /**
  * Default empty logs data
@@ -41,7 +42,7 @@ export const DEFAULT_LOG_STATS: LogStatistics = {
 export const DEFAULT_LOGS_DATA = {
   items: [],
   total: 0,
-}
+};
 
 // ============================================================================
 // Log Type Enum
@@ -59,7 +60,14 @@ export const LOG_TYPE_ENUM = {
   ERROR: 5,
   REFUND: 6,
   FORBIDDEN: 7,
-} as const
+  LOGIN: 8,
+} as const;
+
+/**
+ * The log list/stat backend uses type=0 as the "all types" sentinel.
+ * Row rendering still displays records with type=0 as "Unknown".
+ */
+export const LOG_TYPE_ALL_VALUE = "0" as const;
 
 // ============================================================================
 // Time Range Presets
@@ -69,11 +77,11 @@ export const LOG_TYPE_ENUM = {
  * Quick time range presets for filter dialog
  */
 export const TIME_RANGE_PRESETS = [
-  { days: 1, label: '24 Hours' },
-  { days: 7, label: '7 Days' },
-  { days: 14, label: '14 Days' },
-  { days: 30, label: '30 Days' },
-] as const
+  { days: 1, label: "24 Hours" },
+  { days: 7, label: "7 Days" },
+  { days: 14, label: "14 Days" },
+  { days: 30, label: "30 Days" },
+] as const;
 
 // ============================================================================
 // Common Logs Configuration
@@ -83,74 +91,82 @@ export const TIME_RANGE_PRESETS = [
  * Log types configuration for filtering and display
  */
 export const LOG_TYPES = [
-  { value: 0, label: 'Unknown', color: 'default' },
-  { value: 1, label: 'Top-up', color: 'cyan' },
-  { value: 2, label: 'Consume', color: 'green' },
-  { value: 3, label: 'Manage', color: 'orange' },
-  { value: 4, label: 'System', color: 'purple' },
-  { value: 5, label: 'Error', color: 'red' },
-  { value: 6, label: 'Refund', color: 'blue' },
-  { value: 7, label: 'Forbidden', color: 'red' },
-] as const
+  { value: 0, label: "Unknown", variant: "neutral" },
+  { value: 1, label: "Top-up", variant: "info" },
+  { value: 2, label: "Consume", variant: "success" },
+  { value: 3, label: "Manage", variant: "neutral" },
+  { value: 4, label: "System", variant: "neutral" },
+  { value: 5, label: "Error", variant: "destructive" },
+  { value: 6, label: "Refund", variant: "info" },
+  { value: 7, label: "Forbidden", variant: "destructive" },
+  { value: 8, label: "Login", variant: "info" },
+] as const;
 
 /**
  * Log types for DataTableToolbar filters (single select mode)
+ * Backend treats type=0 as "all logs" in list/stat endpoints, so the filter
+ * must not expose the display-only "Unknown" label for that value.
  */
-export const LOG_TYPE_FILTERS = LOG_TYPES.map((type) => ({
-  label: type.label,
-  value: String(type.value),
-}))
+export const LOG_TYPE_FILTERS = [
+  { label: "All Types", value: LOG_TYPE_ALL_VALUE },
+  ...LOG_TYPES.filter((type) => type.value !== LOG_TYPE_ENUM.UNKNOWN).map(
+    (type) => ({
+      label: type.label,
+      value: String(type.value),
+    }),
+  ),
+] as const;
 
 // ============================================================================
-// Drawing Logs (Midjourney) Constants
+// Drawing Logs (MjProxy) Constants
 // ============================================================================
 
 /**
- * Midjourney task types
+ * MjProxy task types
  * Must match backend constants in constant/midjourney.go
  */
 export const MJ_TASK_TYPES = {
-  IMAGINE: 'IMAGINE', // 绘图
-  UPSCALE: 'UPSCALE', // 放大
-  VIDEO: 'VIDEO', // 视频
-  EDITS: 'EDITS', // 编辑
-  VARIATION: 'VARIATION', // 变换
-  HIGH_VARIATION: 'HIGH_VARIATION', // 强变换
-  LOW_VARIATION: 'LOW_VARIATION', // 弱变换
-  PAN: 'PAN', // 平移
-  DESCRIBE: 'DESCRIBE', // 图生文
-  BLEND: 'BLEND', // 图混合
-  UPLOAD: 'UPLOAD', // 上传文件
-  SHORTEN: 'SHORTEN', // 缩词
-  REROLL: 'REROLL', // 重绘
-  INPAINT: 'INPAINT', // 局部重绘
-  SWAP_FACE: 'SWAP_FACE', // 换脸
-  ZOOM: 'ZOOM', // 缩放
-  CUSTOM_ZOOM: 'CUSTOM_ZOOM', // 自定义缩放
-  MODAL: 'MODAL', // 窗口
-} as const
+  IMAGINE: "IMAGINE", // 绘图
+  UPSCALE: "UPSCALE", // 放大
+  VIDEO: "VIDEO", // 视频
+  EDITS: "EDITS", // 编辑
+  VARIATION: "VARIATION", // 变换
+  HIGH_VARIATION: "HIGH_VARIATION", // 强变换
+  LOW_VARIATION: "LOW_VARIATION", // 弱变换
+  PAN: "PAN", // 平移
+  DESCRIBE: "DESCRIBE", // 图生文
+  BLEND: "BLEND", // 图混合
+  UPLOAD: "UPLOAD", // 上传文件
+  SHORTEN: "SHORTEN", // 缩词
+  REROLL: "REROLL", // 重绘
+  INPAINT: "INPAINT", // 局部重绘
+  SWAP_FACE: "SWAP_FACE", // 换脸
+  ZOOM: "ZOOM", // 缩放
+  CUSTOM_ZOOM: "CUSTOM_ZOOM", // 自定义缩放
+  MODAL: "MODAL", // 窗口
+} as const;
 
 /**
- * Midjourney task status
+ * MjProxy task status
  */
 export const MJ_TASK_STATUS = {
-  NOT_START: 'NOT_START', // 未启动
-  SUBMITTED: 'SUBMITTED', // 队列中
-  IN_PROGRESS: 'IN_PROGRESS', // 执行中
-  SUCCESS: 'SUCCESS', // 成功
-  FAILURE: 'FAILURE', // 失败
-  MODAL: 'MODAL', // 窗口等待
-} as const
+  NOT_START: "NOT_START", // 未启动
+  SUBMITTED: "SUBMITTED", // 队列中
+  IN_PROGRESS: "IN_PROGRESS", // 执行中
+  SUCCESS: "SUCCESS", // 成功
+  FAILURE: "FAILURE", // 失败
+  MODAL: "MODAL", // 窗口等待
+} as const;
 
 /**
- * Midjourney submit result codes
+ * MjProxy submit result codes
  */
 export const MJ_SUBMIT_RESULT_CODES = {
   NOT_SUBMITTED: 0, // 未提交
   SUBMITTED: 1, // 已提交
   WAITING: 21, // 等待中
   DUPLICATE: 22, // 重复任务
-} as const
+} as const;
 
 // ============================================================================
 // Task Logs Constants
@@ -162,40 +178,40 @@ export const MJ_SUBMIT_RESULT_CODES = {
  */
 export const TASK_ACTIONS = {
   // Suno (uppercase)
-  MUSIC: 'MUSIC', // 生成音乐
-  LYRICS: 'LYRICS', // 生成歌词
+  MUSIC: "MUSIC", // 生成音乐
+  LYRICS: "LYRICS", // 生成歌词
 
   // Video generation (camelCase)
-  GENERATE: 'generate', // 图生视频
-  TEXT_GENERATE: 'textGenerate', // 文生视频
-  FIRST_TAIL_GENERATE: 'firstTailGenerate', // 首尾生视频
-  REFERENCE_GENERATE: 'referenceGenerate', // 参照生视频
-  REMIX_GENERATE: 'remixGenerate', // 视频 Remix
-} as const
+  GENERATE: "generate", // 图生视频
+  TEXT_GENERATE: "textGenerate", // 文生视频
+  FIRST_TAIL_GENERATE: "firstTailGenerate", // 首尾生视频
+  REFERENCE_GENERATE: "referenceGenerate", // 参照生视频
+  REMIX_GENERATE: "remixGenerate", // 视频 Remix
+} as const;
 
 /**
  * Task status
  */
 export const TASK_STATUS = {
-  NOT_START: 'NOT_START', // 未启动
-  SUBMITTED: 'SUBMITTED', // 队列中
-  IN_PROGRESS: 'IN_PROGRESS', // 执行中
-  SUCCESS: 'SUCCESS', // 成功
-  FAILURE: 'FAILURE', // 失败
-  QUEUED: 'QUEUED', // 排队中
-  UNKNOWN: 'UNKNOWN', // 未知
-} as const
+  NOT_START: "NOT_START", // 未启动
+  SUBMITTED: "SUBMITTED", // 队列中
+  IN_PROGRESS: "IN_PROGRESS", // 执行中
+  SUCCESS: "SUCCESS", // 成功
+  FAILURE: "FAILURE", // 失败
+  QUEUED: "QUEUED", // 排队中
+  UNKNOWN: "UNKNOWN", // 未知
+} as const;
 
 /**
  * Task platforms
  */
 export const TASK_PLATFORMS = {
-  SUNO: 'suno',
-  KLING: 'kling',
-  RUNWAY: 'runway',
-  LUMA: 'luma',
-  VIGGLE: 'viggle',
-} as const
+  SUNO: "suno",
+  KLING: "kling",
+  RUNWAY: "runway",
+  LUMA: "luma",
+  VIGGLE: "viggle",
+} as const;
 
 // ============================================================================
 // Status Mappings
@@ -205,112 +221,118 @@ export const TASK_PLATFORMS = {
  * Status mapping configuration type
  */
 export interface StatusMapping {
-  label: string
-  variant: StatusBadgeProps['variant']
+  label: string;
+  variant: StatusVariant;
 }
 
 /**
- * Midjourney task type mappings
+ * MjProxy task type mappings
  */
 export const MJ_TASK_TYPE_MAPPINGS: Record<string, StatusMapping> = {
-  [MJ_TASK_TYPES.IMAGINE]: { label: 'Draw', variant: 'blue' },
-  [MJ_TASK_TYPES.UPSCALE]: { label: 'Upscale', variant: 'orange' },
-  [MJ_TASK_TYPES.VIDEO]: { label: 'Video', variant: 'orange' },
-  [MJ_TASK_TYPES.EDITS]: { label: 'Edit', variant: 'orange' },
-  [MJ_TASK_TYPES.VARIATION]: { label: 'Vary', variant: 'violet' },
-  [MJ_TASK_TYPES.HIGH_VARIATION]: { label: 'Vary (Strong)', variant: 'violet' },
-  [MJ_TASK_TYPES.LOW_VARIATION]: { label: 'Vary (Subtle)', variant: 'violet' },
-  [MJ_TASK_TYPES.PAN]: { label: 'Pan', variant: 'cyan' },
-  [MJ_TASK_TYPES.DESCRIBE]: { label: 'Describe', variant: 'yellow' },
-  [MJ_TASK_TYPES.BLEND]: { label: 'Blend', variant: 'lime' },
-  [MJ_TASK_TYPES.UPLOAD]: { label: 'Upload', variant: 'blue' },
-  [MJ_TASK_TYPES.SHORTEN]: { label: 'Shorten', variant: 'pink' },
-  [MJ_TASK_TYPES.REROLL]: { label: 'Reroll', variant: 'indigo' },
-  [MJ_TASK_TYPES.INPAINT]: { label: 'Inpaint', variant: 'teal' },
-  [MJ_TASK_TYPES.SWAP_FACE]: { label: 'Swap Face', variant: 'purple' },
-  [MJ_TASK_TYPES.ZOOM]: { label: 'Zoom', variant: 'green' },
-  [MJ_TASK_TYPES.CUSTOM_ZOOM]: { label: 'Custom Zoom', variant: 'green' },
-}
+  [MJ_TASK_TYPES.IMAGINE]: { label: "Draw", variant: "neutral" },
+  [MJ_TASK_TYPES.UPSCALE]: { label: "Upscale", variant: "neutral" },
+  [MJ_TASK_TYPES.VIDEO]: { label: "Video", variant: "neutral" },
+  [MJ_TASK_TYPES.EDITS]: { label: "Edit", variant: "neutral" },
+  [MJ_TASK_TYPES.VARIATION]: { label: "Vary", variant: "neutral" },
+  [MJ_TASK_TYPES.HIGH_VARIATION]: {
+    label: "Vary (Strong)",
+    variant: "neutral",
+  },
+  [MJ_TASK_TYPES.LOW_VARIATION]: { label: "Vary (Subtle)", variant: "neutral" },
+  [MJ_TASK_TYPES.PAN]: { label: "Pan", variant: "neutral" },
+  [MJ_TASK_TYPES.DESCRIBE]: { label: "Describe", variant: "neutral" },
+  [MJ_TASK_TYPES.BLEND]: { label: "Blend", variant: "neutral" },
+  [MJ_TASK_TYPES.UPLOAD]: { label: "Upload", variant: "neutral" },
+  [MJ_TASK_TYPES.SHORTEN]: { label: "Shorten", variant: "neutral" },
+  [MJ_TASK_TYPES.REROLL]: { label: "Reroll", variant: "neutral" },
+  [MJ_TASK_TYPES.INPAINT]: { label: "Inpaint", variant: "neutral" },
+  [MJ_TASK_TYPES.SWAP_FACE]: { label: "Swap Face", variant: "neutral" },
+  [MJ_TASK_TYPES.ZOOM]: { label: "Zoom", variant: "neutral" },
+  [MJ_TASK_TYPES.CUSTOM_ZOOM]: { label: "Custom Zoom", variant: "neutral" },
+};
 
 /**
- * Midjourney task status mappings
+ * MjProxy task status mappings
  */
 export const MJ_STATUS_MAPPINGS: Record<string, StatusMapping> = {
-  [MJ_TASK_STATUS.SUCCESS]: { label: 'Success', variant: 'green' },
-  [MJ_TASK_STATUS.NOT_START]: { label: 'Not Started', variant: 'neutral' },
-  [MJ_TASK_STATUS.SUBMITTED]: { label: 'Queued', variant: 'yellow' },
-  [MJ_TASK_STATUS.IN_PROGRESS]: { label: 'In Progress', variant: 'blue' },
-  [MJ_TASK_STATUS.FAILURE]: { label: 'Failed', variant: 'red' },
-  [MJ_TASK_STATUS.MODAL]: { label: 'Waiting', variant: 'amber' },
-}
+  [MJ_TASK_STATUS.SUCCESS]: { label: "Success", variant: "success" },
+  [MJ_TASK_STATUS.NOT_START]: { label: "Not Started", variant: "neutral" },
+  [MJ_TASK_STATUS.SUBMITTED]: { label: "Queued", variant: "warning" },
+  [MJ_TASK_STATUS.IN_PROGRESS]: { label: "In Progress", variant: "info" },
+  [MJ_TASK_STATUS.FAILURE]: { label: "Failed", variant: "destructive" },
+  [MJ_TASK_STATUS.MODAL]: { label: "Waiting", variant: "warning" },
+};
 
 /**
- * Midjourney submit result mappings
+ * MjProxy submit result mappings
  */
 export const MJ_SUBMIT_RESULT_MAPPINGS: Record<string, StatusMapping> = {
   [String(MJ_SUBMIT_RESULT_CODES.SUBMITTED)]: {
-    label: 'Submitted',
-    variant: 'green',
+    label: "Submitted",
+    variant: "success",
   },
   [String(MJ_SUBMIT_RESULT_CODES.WAITING)]: {
-    label: 'Waiting',
-    variant: 'lime',
+    label: "Waiting",
+    variant: "warning",
   },
   [String(MJ_SUBMIT_RESULT_CODES.DUPLICATE)]: {
-    label: 'Duplicate',
-    variant: 'orange',
+    label: "Duplicate",
+    variant: "warning",
   },
   [String(MJ_SUBMIT_RESULT_CODES.NOT_SUBMITTED)]: {
-    label: 'Not Submitted',
-    variant: 'yellow',
+    label: "Not Submitted",
+    variant: "warning",
   },
-}
+};
 
 /**
  * Task action type mappings
  */
 export const TASK_ACTION_MAPPINGS: Record<string, StatusMapping> = {
-  [TASK_ACTIONS.MUSIC]: { label: 'Generate Music', variant: 'neutral' },
-  [TASK_ACTIONS.LYRICS]: { label: 'Generate Lyrics', variant: 'pink' },
-  [TASK_ACTIONS.GENERATE]: { label: 'Image to Video', variant: 'blue' },
-  [TASK_ACTIONS.TEXT_GENERATE]: { label: 'Text to Video', variant: 'blue' },
+  [TASK_ACTIONS.MUSIC]: { label: "Generate Music", variant: "neutral" },
+  [TASK_ACTIONS.LYRICS]: { label: "Generate Lyrics", variant: "neutral" },
+  [TASK_ACTIONS.GENERATE]: { label: "Image to Video", variant: "neutral" },
+  [TASK_ACTIONS.TEXT_GENERATE]: {
+    label: "Text to Video",
+    variant: "neutral",
+  },
   [TASK_ACTIONS.FIRST_TAIL_GENERATE]: {
-    label: 'First/Last Frame to Video',
-    variant: 'blue',
+    label: "First/Last Frame to Video",
+    variant: "neutral",
   },
   [TASK_ACTIONS.REFERENCE_GENERATE]: {
-    label: 'Reference Video',
-    variant: 'blue',
+    label: "Reference Video",
+    variant: "neutral",
   },
   [TASK_ACTIONS.REMIX_GENERATE]: {
-    label: 'Video Remix',
-    variant: 'blue',
+    label: "Video Remix",
+    variant: "neutral",
   },
-}
+};
 
 /**
  * Task status mappings
  */
 export const TASK_STATUS_MAPPINGS: Record<string, StatusMapping> = {
-  [TASK_STATUS.SUCCESS]: { label: 'Success', variant: 'green' },
-  [TASK_STATUS.NOT_START]: { label: 'Not Started', variant: 'neutral' },
-  [TASK_STATUS.SUBMITTED]: { label: 'Queued', variant: 'yellow' },
-  [TASK_STATUS.IN_PROGRESS]: { label: 'In Progress', variant: 'blue' },
-  [TASK_STATUS.FAILURE]: { label: 'Failed', variant: 'red' },
-  [TASK_STATUS.QUEUED]: { label: 'Queued', variant: 'orange' },
-  [TASK_STATUS.UNKNOWN]: { label: 'Unknown', variant: 'neutral' },
-}
+  [TASK_STATUS.SUCCESS]: { label: "Success", variant: "success" },
+  [TASK_STATUS.NOT_START]: { label: "Not Started", variant: "neutral" },
+  [TASK_STATUS.SUBMITTED]: { label: "Queued", variant: "warning" },
+  [TASK_STATUS.IN_PROGRESS]: { label: "In Progress", variant: "info" },
+  [TASK_STATUS.FAILURE]: { label: "Failed", variant: "destructive" },
+  [TASK_STATUS.QUEUED]: { label: "Queued", variant: "warning" },
+  [TASK_STATUS.UNKNOWN]: { label: "Unknown", variant: "neutral" },
+};
 
 /**
  * Task platform mappings
  */
 export const TASK_PLATFORM_MAPPINGS: Record<string, StatusMapping> = {
-  [TASK_PLATFORMS.SUNO]: { label: 'suno', variant: 'green' },
-  [TASK_PLATFORMS.KLING]: { label: 'kling', variant: 'blue' },
-  [TASK_PLATFORMS.RUNWAY]: { label: 'runway', variant: 'violet' },
-  [TASK_PLATFORMS.LUMA]: { label: 'luma', variant: 'orange' },
-  [TASK_PLATFORMS.VIGGLE]: { label: 'viggle', variant: 'pink' },
-}
+  [TASK_PLATFORMS.SUNO]: { label: "suno", variant: "neutral" },
+  [TASK_PLATFORMS.KLING]: { label: "kling", variant: "neutral" },
+  [TASK_PLATFORMS.RUNWAY]: { label: "runway", variant: "neutral" },
+  [TASK_PLATFORMS.LUMA]: { label: "luma", variant: "neutral" },
+  [TASK_PLATFORMS.VIGGLE]: { label: "viggle", variant: "neutral" },
+};
 
 // ============================================================================
 // Log Category Labels
@@ -320,11 +342,11 @@ export const TASK_PLATFORM_MAPPINGS: Record<string, StatusMapping> = {
  * Log category display labels
  */
 export const LOG_CATEGORY_LABELS: Record<LogCategory, string> = {
-  common: 'Common',
-  forbidden: 'Forbidden',
-  drawing: 'Drawing',
-  task: 'Task',
-}
+  common: "Common",
+  forbidden: "Forbidden",
+  drawing: "Drawing",
+  task: "Task",
+};
 
 // ============================================================================
 // Log Type Checkers (Constants)
@@ -333,9 +355,9 @@ export const LOG_CATEGORY_LABELS: Record<LogCategory, string> = {
 /**
  * Log types that are displayable (have detailed info)
  */
-export const DISPLAYABLE_LOG_TYPES = [0, 2, 5, 6, 7] as const
+export const DISPLAYABLE_LOG_TYPES = [0, 2, 5, 6, 7] as const;
 
 /**
  * Log types that show timing info
  */
-export const TIMING_LOG_TYPES = [2, 5, 7] as const
+export const TIMING_LOG_TYPES = [2, 5, 7] as const;

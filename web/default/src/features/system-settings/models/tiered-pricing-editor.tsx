@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
 import {
   memo,
   useCallback,
@@ -28,20 +29,11 @@ import {
   type InputHTMLAttributes,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
-import { ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+
+import { Button } from '@/components/design-system/button'
+import { Input } from '@/components/design-system/input'
 import {
   Select,
   SelectContent,
@@ -49,8 +41,17 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+} from '@/components/design-system/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/design-system/tabs'
+import { StatusBadge } from '@/components/status-badge'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
   BILLING_EXTRA_VARS,
@@ -98,6 +99,7 @@ import {
   normalizeVisualTier,
   tryParseVisualConfig,
 } from '@/features/pricing/lib/tier-expr'
+import { cn } from '@/lib/utils'
 
 const PRICE_SUFFIX = '$/1M tokens'
 const CACHE_PRICE_VARS = BILLING_EXTRA_VARS.filter(
@@ -330,8 +332,9 @@ function formatTokenHint(n: number | string | null | undefined): string {
 
 function formatNumberDraft(value: number | string): string {
   if (value === '') return ''
-  if (typeof value === 'number')
+  if (typeof value === 'number') {
     return Number.isFinite(value) ? String(value) : '0'
+  }
   return value
 }
 
@@ -434,18 +437,16 @@ function ConditionRow({ condition, onChange, onRemove }: ConditionRowProps) {
   return (
     <div className='flex items-center gap-2'>
       <Select
-        items={[
-          ...CONDITION_INPUT_OPTIONS.map((option) => ({
-            value: option.value,
-            label: t(option.labelKey),
-          })),
-        ]}
+        items={CONDITION_INPUT_OPTIONS.map((option) => ({
+          value: option.value,
+          label: t(option.labelKey),
+        }))}
         value={condition.var}
         onValueChange={(value) =>
           onChange({ ...condition, var: value as TierConditionInput['var'] })
         }
       >
-        <SelectTrigger className='w-32' size='sm'>
+        <SelectTrigger className='w-32'>
           <SelectValue>
             {currentInputOption
               ? t(currentInputOption.labelKey)
@@ -463,13 +464,13 @@ function ConditionRow({ condition, onChange, onRemove }: ConditionRowProps) {
         </SelectContent>
       </Select>
       <Select
-        items={[...OPS.map((op) => ({ value: op, label: op }))]}
+        items={OPS.map((op) => ({ value: op, label: op }))}
         value={condition.op}
         onValueChange={(value) =>
           onChange({ ...condition, op: value as TierConditionInput['op'] })
         }
       >
-        <SelectTrigger className='w-20' size='sm'>
+        <SelectTrigger className='w-20'>
           <SelectValue />
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
@@ -522,7 +523,7 @@ function PriceField({ label, hint, value, onChange }: PriceFieldProps) {
       <Label className='text-muted-foreground text-xs'>{label}</Label>
       <DraftNumberInput
         min={0}
-        step={0.01}
+        step={0.000001}
         value={Number.isFinite(value) ? value : 0}
         onValueChange={onChange}
         className='h-8 w-full'
@@ -617,11 +618,11 @@ function VisualTierCard({
     <div className='space-y-3 rounded-lg border p-3'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex items-center gap-2'>
-          <Badge variant='outline'>
+          <StatusBadge appearance='outline'>
             {t('Tier')} {index + 1} / {total}
-          </Badge>
+          </StatusBadge>
           {tier.conditions.length === 0 && (
-            <Badge variant='secondary'>{t('Fallback tier')}</Badge>
+            <StatusBadge variant='info'>{t('Fallback tier')}</StatusBadge>
           )}
           <Input
             value={tier.label}
@@ -629,7 +630,7 @@ function VisualTierCard({
               onChange({ ...tier, label: event.target.value })
             }
             placeholder={t('Tier name')}
-            className='h-7 w-36'
+            className='w-36'
           />
         </div>
         <Button
@@ -649,10 +650,8 @@ function VisualTierCard({
           <Label className='text-xs font-medium'>{t('Tier conditions')}</Label>
           <Button
             variant='ghost'
-            size='sm'
             onClick={onAddCondition}
             disabled={tier.conditions.length >= 2}
-            className='h-7 px-2 text-xs'
           >
             <Plus className='mr-1 h-3 w-3' />
             {t('Add condition')}
@@ -665,7 +664,7 @@ function VisualTierCard({
         ) : (
           tier.conditions.map((condition, conditionIndex) => (
             <ConditionRow
-              key={conditionIndex}
+              key={`${condition.var}-${condition.op}-${condition.value}`}
               condition={condition}
               onChange={(next) => handleConditionChange(conditionIndex, next)}
               onRemove={() => handleConditionRemove(conditionIndex)}
@@ -677,9 +676,7 @@ function VisualTierCard({
       <div className='space-y-2'>
         <div className='flex items-center justify-between gap-3'>
           <Label className='text-sm font-semibold'>{t('Token prices')}</Label>
-          <span className='bg-muted text-muted-foreground rounded-md px-2 py-1 text-xs'>
-            {PRICE_SUFFIX}
-          </span>
+          <StatusBadge>{PRICE_SUFFIX}</StatusBadge>
         </div>
 
         <div className='space-y-3'>
@@ -708,7 +705,7 @@ function VisualTierCard({
                   value !== null && handleCacheModeChange(value as CacheMode)
                 }
               >
-                <TabsList className='h-8'>
+                <TabsList className=''>
                   <TabsTrigger
                     value={CACHE_MODE_GENERIC}
                     className='px-2 text-xs'
@@ -741,8 +738,6 @@ function VisualTierCard({
         <Button
           type='button'
           variant='ghost'
-          size='sm'
-          className='h-7 px-2 text-xs'
           onClick={() => setMediaOpen((prev) => !prev)}
         >
           <ChevronDown
@@ -847,7 +842,12 @@ function VisualEditor({ visualConfig, onChange }: VisualEditorProps) {
       </p>
       {config.tiers.map((tier, index) => (
         <VisualTierCard
-          key={index}
+          key={`${tier.label}-${tier.conditions
+            .map(
+              (condition) =>
+                `${condition.var}-${condition.op}-${condition.value}`
+            )
+            .join('-')}`}
           tier={tier}
           index={index}
           total={config.tiers.length}
@@ -858,8 +858,7 @@ function VisualEditor({ visualConfig, onChange }: VisualEditorProps) {
       ))}
       <Button
         variant='outline'
-        size='sm'
-        className='h-9 w-36 justify-center'
+        className='w-36 justify-center'
         onClick={handleAddTier}
       >
         <Plus className='mr-2 h-4 w-4' />
@@ -965,12 +964,12 @@ function RuleConditionRow({
         return timeFunc
     }
   }
-  const sourceLabel =
-    condition.source === SOURCE_PARAM
-      ? t('Body param')
-      : condition.source === SOURCE_HEADER
-        ? t('Header')
-        : t('Time')
+  let sourceLabel = t('Time')
+  if (condition.source === SOURCE_PARAM) {
+    sourceLabel = t('Body param')
+  } else if (condition.source === SOURCE_HEADER) {
+    sourceLabel = t('Header')
+  }
 
   const handleSourceChange = (source: string) => {
     if (source === SOURCE_TIME) {
@@ -990,18 +989,16 @@ function RuleConditionRow({
   const renderTimeCondition = (timeCond: TimeCondition) => (
     <>
       <Select
-        items={[
-          ...TIME_FUNCS.map((fn) => ({
-            value: fn,
-            label: getTimeFuncLabel(fn),
-          })),
-        ]}
+        items={TIME_FUNCS.map((fn) => ({
+          value: fn,
+          label: getTimeFuncLabel(fn),
+        }))}
         value={timeCond.timeFunc}
         onValueChange={(value) =>
           onChange({ ...timeCond, timeFunc: value as TimeFunc })
         }
       >
-        <SelectTrigger className='w-32' size='sm'>
+        <SelectTrigger className='w-32'>
           <SelectValue>{getTimeFuncLabel(timeCond.timeFunc)}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
@@ -1015,18 +1012,16 @@ function RuleConditionRow({
         </SelectContent>
       </Select>
       <Select
-        items={[
-          ...COMMON_TIMEZONES.map((tz) => ({
-            value: tz.value,
-            label: tz.label,
-          })),
-        ]}
+        items={COMMON_TIMEZONES.map((tz) => ({
+          value: tz.value,
+          label: tz.label,
+        }))}
         value={timeCond.timezone}
         onValueChange={(value) =>
           value !== null && onChange({ ...timeCond, timezone: value })
         }
       >
-        <SelectTrigger className='w-56' size='sm'>
+        <SelectTrigger className='w-56'>
           <SelectValue>
             {COMMON_TIMEZONES.find((tz) => tz.value === timeCond.timezone)
               ?.label ?? timeCond.timezone}
@@ -1043,16 +1038,14 @@ function RuleConditionRow({
         </SelectContent>
       </Select>
       <Select
-        items={[
-          ...matchOptions.map((option) => ({
-            value: option.value,
-            label: getMatchLabel(option.value),
-          })),
-        ]}
+        items={matchOptions.map((option) => ({
+          value: option.value,
+          label: getMatchLabel(option.value),
+        }))}
         value={timeCond.mode}
         onValueChange={(v) => v !== null && handleModeChange(v)}
       >
-        <SelectTrigger className='w-32' size='sm'>
+        <SelectTrigger className='w-32'>
           <SelectValue>{getMatchLabel(timeCond.mode)}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
@@ -1109,16 +1102,14 @@ function RuleConditionRow({
         className='w-44'
       />
       <Select
-        items={[
-          ...matchOptions.map((option) => ({
-            value: option.value,
-            label: getMatchLabel(option.value),
-          })),
-        ]}
+        items={matchOptions.map((option) => ({
+          value: option.value,
+          label: getMatchLabel(option.value),
+        }))}
         value={phCond.mode}
         onValueChange={(v) => v !== null && handleModeChange(v)}
       >
-        <SelectTrigger className='w-32' size='sm'>
+        <SelectTrigger className='w-32'>
           <SelectValue>{getMatchLabel(phCond.mode)}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
@@ -1155,7 +1146,7 @@ function RuleConditionRow({
         value={condition.source}
         onValueChange={(v) => v !== null && handleSourceChange(v)}
       >
-        <SelectTrigger className='w-28' size='sm'>
+        <SelectTrigger className='w-28'>
           <SelectValue>{sourceLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
@@ -1223,9 +1214,9 @@ function RuleGroupCard({
   return (
     <div className='bg-muted/30 space-y-3 rounded-md border p-3'>
       <div className='flex items-center justify-between gap-2'>
-        <Badge variant='outline'>
+        <StatusBadge appearance='outline'>
           {t('Rule group')} #{index + 1}
-        </Badge>
+        </StatusBadge>
         <Button
           variant='ghost'
           size='icon'
@@ -1239,7 +1230,7 @@ function RuleGroupCard({
       <div className='space-y-2'>
         {group.conditions.map((condition, conditionIndex) => (
           <RuleConditionRow
-            key={conditionIndex}
+            key={JSON.stringify(condition)}
             condition={condition}
             onChange={(next) => handleConditionChange(conditionIndex, next)}
             onRemove={() =>
@@ -1253,19 +1244,11 @@ function RuleGroupCard({
           />
         ))}
         <div className='flex flex-wrap gap-2'>
-          <Button
-            variant='ghost'
-            size='sm'
-            onClick={() => handleAddCondition(false)}
-          >
+          <Button variant='ghost' onClick={() => handleAddCondition(false)}>
             <Plus className='mr-1 h-3 w-3' />
             {t('Add param/header')}
           </Button>
-          <Button
-            variant='ghost'
-            size='sm'
-            onClick={() => handleAddCondition(true)}
-          >
+          <Button variant='ghost' onClick={() => handleAddCondition(true)}>
             <Plus className='mr-1 h-3 w-3' />
             {t('Add time condition')}
           </Button>
@@ -1276,7 +1259,7 @@ function RuleGroupCard({
         <Label className='text-xs'>{t('Multiplier')}</Label>
         <DraftNumberInput
           min={0}
-          step={0.01}
+          step={0.000001}
           value={group.multiplier}
           onValueChange={(value) =>
             onChange({ ...group, multiplier: String(value) })
@@ -1309,16 +1292,9 @@ function PresetSection({ applyPreset }: PresetSectionProps) {
   return (
     <div className='space-y-2'>
       <div className='flex items-center gap-2'>
-        <span className='text-muted-foreground text-xs'>
-          {t('Preset templates')}
-        </span>
+        <span className='text-sm font-medium'>{t('Preset templates')}</span>
         {hasMore && (
-          <Button
-            variant='ghost'
-            size='sm'
-            className='h-6 px-2 text-xs'
-            onClick={() => setExpanded((prev) => !prev)}
-          >
+          <Button variant='ghost' onClick={() => setExpanded((prev) => !prev)}>
             {expanded ? t('Collapse') : t('More templates...')}
           </Button>
         )}
@@ -1329,15 +1305,13 @@ function PresetSection({ applyPreset }: PresetSectionProps) {
             key={presetGroup.group}
             className='flex flex-wrap items-center gap-2'
           >
-            <Badge variant='secondary' className='min-w-[60px] justify-center'>
+            <StatusBadge className='min-w-[60px] justify-center'>
               {t(presetGroup.group)}
-            </Badge>
+            </StatusBadge>
             {presetGroup.presets.map((preset) => (
               <Button
                 key={preset.key}
                 variant='outline'
-                size='sm'
-                className='h-7 text-xs'
                 onClick={() => applyPreset(preset)}
               >
                 {preset.label}
@@ -1458,9 +1432,9 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
               {t('Estimated quota cost')}: {result.cost.toLocaleString()}
             </span>
             {result.matchedTier && (
-              <Badge variant='outline' className='text-xs'>
+              <StatusBadge variant='info' appearance='outline'>
                 {t('Hit tier')}: {result.matchedTier}
-              </Badge>
+              </StatusBadge>
             )}
           </div>
         )}
@@ -1562,7 +1536,7 @@ function LlmPromptHelper({ modelName }: LlmPromptHelperProps) {
 
   const prompt = useMemo(() => {
     if (modelName) {
-      return LLM_PROMPT_TEMPLATE + `\n\nCurrent model: ${modelName}`
+      return `${LLM_PROMPT_TEMPLATE}\n\nCurrent model: ${modelName}`
     }
     return LLM_PROMPT_TEMPLATE
   }, [modelName])
@@ -1578,11 +1552,7 @@ function LlmPromptHelper({ modelName }: LlmPromptHelperProps) {
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger
-        render={
-          <Button variant='ghost' size='sm' className='h-7 px-2 text-xs' />
-        }
-      >
+      <CollapsibleTrigger render={<Button variant='ghost' />}>
         <Copy className='mr-1.5 h-3 w-3' />
         {t('LLM prompt helper')}
       </CollapsibleTrigger>
@@ -1596,7 +1566,6 @@ function LlmPromptHelper({ modelName }: LlmPromptHelperProps) {
             </p>
             <Button
               variant='outline'
-              size='sm'
               className='ml-3 shrink-0'
               onClick={handleCopy}
             >
@@ -1770,35 +1739,37 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   }, [])
 
   return (
-    <div className='space-y-4'>
-      <div className='flex items-center justify-between gap-2'>
-        <Label className='text-xs'>{t('Editor mode')}</Label>
-        <Select
-          items={[
-            { value: 'visual', label: t('Visual editor') },
-            { value: 'raw', label: t('Expression editor') },
-          ]}
-          value={editorMode}
-          onValueChange={(value) => handleModeChange(value as EditorMode)}
-        >
-          <SelectTrigger className='w-44' size='sm'>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            <SelectGroup>
-              <SelectItem value='visual'>{t('Visual editor')}</SelectItem>
-              <SelectItem value='raw'>{t('Expression editor')}</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+    <div className='space-y-5'>
+      <div className='grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end'>
+        <Field className='gap-2'>
+          <FieldLabel>{t('Editor mode')}</FieldLabel>
+          <Select
+            items={[
+              { value: 'visual', label: t('Visual editor') },
+              { value: 'raw', label: t('Expression editor') },
+            ]}
+            value={editorMode}
+            onValueChange={(value) => handleModeChange(value as EditorMode)}
+          >
+            <SelectTrigger className='w-full sm:w-56'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                <SelectItem value='visual'>{t('Visual editor')}</SelectItem>
+                <SelectItem value='raw'>{t('Expression editor')}</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+        {editorMode === 'raw' && (
+          <div className='sm:pb-0.5'>
+            <LlmPromptHelper modelName={modelName} />
+          </div>
+        )}
       </div>
 
-      <div className='flex flex-wrap items-start gap-x-4 gap-y-1'>
-        <div className='flex-1'>
-          <PresetSection applyPreset={applyPreset} />
-        </div>
-        {editorMode === 'raw' && <LlmPromptHelper modelName={modelName} />}
-      </div>
+      <PresetSection applyPreset={applyPreset} />
 
       <div className='bg-muted/30 space-y-3 rounded-md border p-3'>
         {editorMode === 'visual' ? (
@@ -1835,7 +1806,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
               <>
                 {requestRuleGroups.map((group, groupIndex) => (
                   <RuleGroupCard
-                    key={groupIndex}
+                    key={JSON.stringify(group)}
                     group={group}
                     index={groupIndex}
                     onChange={(next) => {
@@ -1852,8 +1823,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
                 ))}
                 <Button
                   variant='outline'
-                  size='sm'
-                  className='h-9 w-36 justify-center'
+                  className='w-36 justify-center'
                   onClick={() =>
                     handleRuleGroupsChange([
                       ...requestRuleGroups,

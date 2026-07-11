@@ -103,7 +103,7 @@ func getChannelQuery(group string, model string, retry int) (*gorm.DB, error) {
 	return channelQuery, nil
 }
 
-func GetChannel(group string, model string, retry int) (*Channel, error) {
+func GetChannel(group string, model string, retry int, requestPath string) (*Channel, error) {
 	var abilities []Ability
 
 	var err error = nil
@@ -111,7 +111,7 @@ func GetChannel(group string, model string, retry int) (*Channel, error) {
 	if err != nil {
 		return nil, err
 	}
-	if common.UsingSQLite || common.UsingPostgreSQL {
+	if common.UsingMainDatabase(common.DatabaseTypeSQLite) || common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
 		err = channelQuery.Order("weight DESC").Find(&abilities).Error
 	} else {
 		err = channelQuery.Order("weight DESC").Find(&abilities).Error
@@ -144,7 +144,7 @@ func GetChannel(group string, model string, retry int) (*Channel, error) {
 			if nextErr == nil {
 				// 有下一优先级，内部递归到下一优先级
 				common.SysLog(fmt.Sprintf("冷却跳过优先级(DB): group=%s, model=%s, 渠道 %v 全部冷却, 尝试下一优先级 %d", group, model, allIDs, nextPriority))
-				return GetChannel(group, model, retry+1)
+				return GetChannel(group, model, retry+1, requestPath)
 			}
 			// 已是最低优先级 → 降级到冷却最短的渠道
 			if ChannelLeastCooldown != nil {
@@ -331,7 +331,7 @@ func FixAbility() (int, int, error) {
 	defer fixLock.Unlock()
 
 	// truncate abilities table
-	if common.UsingSQLite {
+	if common.UsingMainDatabase(common.DatabaseTypeSQLite) {
 		err := DB.Exec("DELETE FROM abilities").Error
 		if err != nil {
 			common.SysLog(fmt.Sprintf("Delete abilities failed: %s", err.Error()))

@@ -173,6 +173,8 @@ const PaymentSetting = () => {
           case 'StripeMinTopUp':
           case 'WaffoPancakeUnitPrice':
           case 'WaffoPancakeMinTopUp':
+          case 'WaffoPancakeUnitPrice':
+          case 'WaffoPancakeMinTopUp':
             newInputs[item.key] = parseFloat(item.value);
             break;
           case 'WaffoPancakeMerchantID':
@@ -182,6 +184,9 @@ const PaymentSetting = () => {
           case 'WaffoPancakeReturnURL':
           case 'WaffoPancakeCurrency':
             newInputs[item.key] = item.value;
+            break;
+          case 'WaffoPancakeSandbox':
+            newInputs[item.key] = toBoolean(item.value);
             break;
           case 'WaffoPancakeSandbox':
             newInputs[item.key] = toBoolean(item.value);

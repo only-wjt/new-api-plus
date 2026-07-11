@@ -16,16 +16,32 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useQuery } from '@tanstack/react-query'
-import { Pencil } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
-import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
-import { Button } from '@/components/ui/button'
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
+import { Pencil } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+
+import { Button } from "@/components/design-system/button";
+import { Input } from "@/components/design-system/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/design-system/select";
+import {
+  SideDrawerSection,
+  sideDrawerContentClassName,
+  sideDrawerFooterClassName,
+  sideDrawerFormClassName,
+  sideDrawerHeaderClassName,
+} from "@/components/drawer-layout";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
@@ -34,17 +50,8 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+} from "@/components/ui/form";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetClose,
@@ -53,52 +60,78 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from '@/components/ui/sheet'
-import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
-import { createUser, updateUser, getUser, getGroups } from '../api'
-import { BINDING_FIELDS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  EMPTY_PERMISSION_CATALOG,
+  hasPermission,
+  normalizeAdminPermissions,
+} from "@/lib/admin-permissions";
+import { getCurrencyDisplay, getCurrencyLabel } from "@/lib/currency";
+import { formatQuota, parseQuotaFromDollars } from "@/lib/format";
+import { ROLE } from "@/lib/roles";
+import { useAuthStore } from "@/stores/auth-store";
+
+import {
+  createUser,
+  updateUser,
+  getUser,
+  getGroups,
+  getPermissionCatalog,
+} from "../api";
+import { BINDING_FIELDS, ERROR_MESSAGES, SUCCESS_MESSAGES } from "../constants";
 import {
   userFormSchema,
   type UserFormValues,
   USER_FORM_DEFAULT_VALUES,
   transformFormDataToPayload,
   transformUserToFormDefaults,
-} from '../lib'
-import { type User } from '../types'
-import { UserQuotaDialog } from './user-quota-dialog'
-import { useUsers } from './users-provider'
+} from "../lib";
+import { type User } from "../types";
+import { UserQuotaDialog } from "./user-quota-dialog";
+import { useUsers } from "./users-provider";
 
 type UsersMutateDrawerProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  currentRow?: User
-}
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  currentRow?: User;
+};
 
 export function UsersMutateDrawer({
   open,
   onOpenChange,
   currentRow,
 }: UsersMutateDrawerProps) {
-  const { t } = useTranslation()
-  const isUpdate = !!currentRow
-  const { triggerRefresh } = useUsers()
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
+  const { t } = useTranslation();
+  const isUpdate = !!currentRow;
+  const { triggerRefresh } = useUsers();
+  const currentUser = useAuthStore((s) => s.auth.user);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [quotaDialogOpen, setQuotaDialogOpen] = useState(false);
 
   // Fetch groups
   const { data: groupsData } = useQuery({
-    queryKey: ['groups'],
+    queryKey: ["groups"],
     queryFn: getGroups,
     staleTime: 5 * 60 * 1000,
-  })
+  });
 
-  const groups = groupsData?.data || []
+  const groups = groupsData?.data || [];
+
+  // Permission catalog is owned by the backend; fetched once and reused.
+  const { data: permissionCatalog = EMPTY_PERMISSION_CATALOG } = useQuery({
+    queryKey: ["admin-permission-catalog"],
+    queryFn: getPermissionCatalog,
+    staleTime: 5 * 60 * 1000,
+  });
 
   const form = useForm<UserFormValues>({
     resolver: zodResolver(userFormSchema),
     defaultValues: USER_FORM_DEFAULT_VALUES,
-  })
+  });
 
   // Load existing data when updating
   useEffect(() => {
@@ -106,105 +139,125 @@ export function UsersMutateDrawer({
       // For update, fetch fresh data
       getUser(currentRow.id).then((result) => {
         if (result.success && result.data) {
-          form.reset(transformUserToFormDefaults(result.data))
+          form.reset(transformUserToFormDefaults(result.data));
         }
-      })
+      });
     } else if (open && !isUpdate) {
       // For create, reset to defaults
-      form.reset(USER_FORM_DEFAULT_VALUES)
+      form.reset(USER_FORM_DEFAULT_VALUES);
     }
-  }, [open, isUpdate, currentRow, form])
+  }, [open, isUpdate, currentRow, form]);
 
-  const { meta: currencyMeta } = getCurrencyDisplay()
-  const currencyLabel = getCurrencyLabel()
-  const tokensOnly = currencyMeta.kind === 'tokens'
+  const { meta: currencyMeta } = getCurrencyDisplay();
+  const currencyLabel = getCurrencyLabel();
+  const tokensOnly = currencyMeta.kind === "tokens";
 
-  const currentQuotaRaw = form.watch('quota_dollars') || 0
+  const currentQuotaRaw = form.watch("quota_dollars") || 0;
+  const selectedRole = form.watch("role");
+  const canEditAdminPermissions = currentUser?.role === ROLE.SUPER_ADMIN;
+  const targetIsAdmin = (selectedRole ?? currentRow?.role ?? 0) >= ROLE.ADMIN;
 
   const onSubmit = async (data: UserFormValues) => {
-    setIsSubmitting(true)
+    if (!isUpdate) {
+      const passwordLength = data.password?.length || 0;
+      if (passwordLength < 8 || passwordLength > 20) {
+        form.setError("password", {
+          type: "manual",
+          message: t("Password must be between 8 and 20 characters"),
+        });
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
     try {
-      const payload = transformFormDataToPayload(data, currentRow?.id)
+      const payload = transformFormDataToPayload(
+        data,
+        currentRow?.id,
+        permissionCatalog,
+      );
       const result = isUpdate
         ? await updateUser(payload as typeof payload & { id: number })
-        : await createUser(payload)
+        : await createUser(payload);
 
       if (result.success) {
         toast.success(
           isUpdate
             ? t(SUCCESS_MESSAGES.USER_UPDATED)
-            : t(SUCCESS_MESSAGES.USER_CREATED)
-        )
-        onOpenChange(false)
-        triggerRefresh()
+            : t(SUCCESS_MESSAGES.USER_CREATED),
+        );
+        onOpenChange(false);
+        triggerRefresh();
       } else {
         toast.error(
           result.message ||
             (isUpdate
               ? t(ERROR_MESSAGES.UPDATE_FAILED)
-              : t(ERROR_MESSAGES.CREATE_FAILED))
-        )
+              : t(ERROR_MESSAGES.CREATE_FAILED)),
+        );
       }
     } catch (_error) {
-      toast.error(t(ERROR_MESSAGES.UNEXPECTED))
+      toast.error(t(ERROR_MESSAGES.UNEXPECTED));
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
-  }
+  };
 
   const refreshUserData = async () => {
-    if (!currentRow) return
-    const result = await getUser(currentRow.id)
+    if (!currentRow) return;
+    const result = await getUser(currentRow.id);
     if (result.success && result.data) {
-      form.reset(transformUserToFormDefaults(result.data))
+      form.reset(transformUserToFormDefaults(result.data));
     }
-    triggerRefresh()
-  }
+    triggerRefresh();
+  };
 
   return (
     <>
       <Sheet
         open={open}
         onOpenChange={(v) => {
-          onOpenChange(v)
+          onOpenChange(v);
           if (!v) {
-            form.reset()
+            form.reset();
           }
         }}
       >
-        <SheetContent className='flex h-dvh w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[600px]'>
-          <SheetHeader className='border-b px-4 py-3 text-start sm:px-6 sm:py-4'>
+        <SheetContent
+          className={sideDrawerContentClassName("sm:max-w-[600px]")}
+        >
+          <SheetHeader className={sideDrawerHeaderClassName()}>
             <SheetTitle>
-              {isUpdate ? t('Update') : t('Create')} {t('User')}
+              {isUpdate ? t("Update") : t("Create")} {t("User")}
             </SheetTitle>
             <SheetDescription>
               {isUpdate
-                ? t('Update the user by providing necessary info.')
-                : t('Add a new user by providing necessary info.')}
+                ? t("Update the user by providing necessary info.")
+                : t("Add a new user by providing necessary info.")}
             </SheetDescription>
           </SheetHeader>
           <Form {...form}>
             <form
-              id='user-form'
+              id="user-form"
               onSubmit={form.handleSubmit(onSubmit)}
-              className='flex-1 space-y-4 overflow-y-auto px-3 py-3 pb-4 sm:space-y-6 sm:px-4'
+              className={sideDrawerFormClassName()}
             >
               {/* Basic Information */}
-              <div className='space-y-4'>
-                <h3 className='text-sm font-medium'>
-                  {t('Basic Information')}
+              <SideDrawerSection>
+                <h3 className="text-sm font-medium">
+                  {t("Basic Information")}
                 </h3>
 
                 <FormField
                   control={form.control}
-                  name='username'
+                  name="username"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{t('Username')}</FormLabel>
+                      <FormLabel>{t("Username")}</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
-                          placeholder={t('Enter username')}
+                          placeholder={t("Enter username")}
                           disabled={isUpdate}
                         />
                       </FormControl>
@@ -216,14 +269,14 @@ export function UsersMutateDrawer({
                 {!isUpdate && (
                   <FormField
                     control={form.control}
-                    name='role'
+                    name="role"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t('Role')}</FormLabel>
+                        <FormLabel>{t("Role")}</FormLabel>
                         <Select
                           items={[
-                            { value: '1', label: t('Common User') },
-                            { value: '10', label: t('Admin') },
+                            { value: "1", label: t("Common User") },
+                            { value: "10", label: t("Admin") },
                           ]}
                           onValueChange={(value) =>
                             value !== null && field.onChange(parseInt(value))
@@ -232,15 +285,15 @@ export function UsersMutateDrawer({
                         >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder={t('Select a role')} />
+                              <SelectValue placeholder={t("Select a role")} />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent alignItemWithTrigger={false}>
                             <SelectGroup>
-                              <SelectItem value='1'>
-                                {t('Common User')}
+                              <SelectItem value="1">
+                                {t("Common User")}
                               </SelectItem>
-                              <SelectItem value='10'>{t('Admin')}</SelectItem>
+                              <SelectItem value="10">{t("Admin")}</SelectItem>
                             </SelectGroup>
                           </SelectContent>
                         </Select>
@@ -255,18 +308,18 @@ export function UsersMutateDrawer({
 
                 <FormField
                   control={form.control}
-                  name='display_name'
+                  name="display_name"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{t('Display Name')}</FormLabel>
+                      <FormLabel>{t("Display Name")}</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
-                          placeholder={t('Enter display name')}
+                          placeholder={t("Enter display name")}
                         />
                       </FormControl>
                       <FormDescription>
-                        {t('Leave empty to use username')}
+                        {t("Leave empty to use username")}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -275,18 +328,18 @@ export function UsersMutateDrawer({
 
                 <FormField
                   control={form.control}
-                  name='password'
+                  name="password"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{t('Password')}</FormLabel>
+                      <FormLabel>{t("Password")}</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
-                          type='password'
+                          type="password"
                           placeholder={
                             isUpdate
-                              ? t('Leave empty to keep unchanged')
-                              : t('Enter password (min 8 characters)')
+                              ? t("Leave empty to keep unchanged")
+                              : t("Enter password (8-20 characters)")
                           }
                         />
                       </FormControl>
@@ -294,19 +347,19 @@ export function UsersMutateDrawer({
                     </FormItem>
                   )}
                 />
-              </div>
+              </SideDrawerSection>
 
               {/* Group & Quota Settings (Update only) */}
               {isUpdate && (
-                <div className='space-y-4'>
-                  <h3 className='text-sm font-medium'>{t('Group & Quota')}</h3>
+                <SideDrawerSection>
+                  <h3 className="text-sm font-medium">{t("Group & Quota")}</h3>
 
                   <FormField
                     control={form.control}
-                    name='group'
+                    name="group"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t('Group')}</FormLabel>
+                        <FormLabel>{t("Group")}</FormLabel>
                         <Select
                           items={[
                             ...groups.map((group) => ({
@@ -319,7 +372,7 @@ export function UsersMutateDrawer({
                         >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder={t('Select a group')} />
+                              <SelectValue placeholder={t("Select a group")} />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent alignItemWithTrigger={false}>
@@ -339,15 +392,15 @@ export function UsersMutateDrawer({
 
                   <FormField
                     control={form.control}
-                    name='quota_dollars'
+                    name="quota_dollars"
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          {t('Remaining Quota ({{currency}})', {
+                          {t("Remaining Quota ({{currency}})", {
                             currency: currencyLabel,
                           })}
                         </FormLabel>
-                        <div className='flex gap-2'>
+                        <div className="flex gap-2">
                           <FormControl>
                             <Input
                               value={
@@ -356,16 +409,16 @@ export function UsersMutateDrawer({
                                   : (field.value || 0).toFixed(6)
                               }
                               readOnly
-                              className='flex-1'
+                              className="flex-1"
                             />
                           </FormControl>
                           <Button
-                            type='button'
-                            variant='outline'
+                            type="button"
+                            variant="outline"
                             onClick={() => setQuotaDialogOpen(true)}
                           >
-                            <Pencil className='mr-1 h-4 w-4' />
-                            {t('Adjust Quota')}
+                            <Pencil className="mr-1 h-4 w-4" />
+                            {t("Adjust Quota")}
                           </Button>
                         </div>
                         <FormDescription>
@@ -378,15 +431,15 @@ export function UsersMutateDrawer({
 
                   <FormField
                     control={form.control}
-                    name='remark'
+                    name="remark"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t('Remark')}</FormLabel>
+                        <FormLabel>{t("Remark")}</FormLabel>
                         <FormControl>
                           <Textarea
                             {...field}
                             placeholder={t(
-                              'Admin notes (only visible to admins)'
+                              "Admin notes (only visible to admins)",
                             )}
                             rows={3}
                           />
@@ -395,52 +448,52 @@ export function UsersMutateDrawer({
                       </FormItem>
                     )}
                   />
-                </div>
+                </SideDrawerSection>
               )}
 
               {/* Concurrency & Billing (Update only) */}
               {isUpdate && (
-                <div className='space-y-4'>
-                  <h3 className='text-sm font-medium'>
-                    {t('Concurrency & Billing')}
+                <div className="space-y-4">
+                  <h3 className="text-sm font-medium">
+                    {t("Concurrency & Billing")}
                   </h3>
 
-                  <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <FormField
                       control={form.control}
-                      name='max_concurrent'
+                      name="max_concurrent"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>{t('Max Concurrent')}</FormLabel>
+                          <FormLabel>{t("Max Concurrent")}</FormLabel>
                           <FormControl>
                             <Input
-                              type='number'
+                              type="number"
                               min={0}
                               max={10000}
                               step={1}
-                              placeholder='0'
+                              placeholder="0"
                               value={
                                 field.value === undefined ||
                                 field.value === null
-                                  ? ''
+                                  ? ""
                                   : field.value
                               }
                               onChange={(e) => {
-                                const next = e.target.value
-                                if (next === '') {
-                                  field.onChange(undefined)
-                                  return
+                                const next = e.target.value;
+                                if (next === "") {
+                                  field.onChange(undefined);
+                                  return;
                                 }
-                                const parsed = Number(next)
+                                const parsed = Number(next);
                                 field.onChange(
-                                  Number.isFinite(parsed) ? parsed : undefined
-                                )
+                                  Number.isFinite(parsed) ? parsed : undefined,
+                                );
                               }}
                             />
                           </FormControl>
                           <FormDescription>
                             {t(
-                              '0 = use global default, >=1 = independent override (max 10000)'
+                              "0 = use global default, >=1 = independent override (max 10000)",
                             )}
                           </FormDescription>
                           <FormMessage />
@@ -450,26 +503,26 @@ export function UsersMutateDrawer({
 
                     <FormField
                       control={form.control}
-                      name='is_paid'
+                      name="is_paid"
                       render={({ field }) => (
-                        <FormItem className='flex flex-col justify-start'>
-                          <FormLabel>{t('Paid User')}</FormLabel>
-                          <div className='flex h-10 items-center gap-2 rounded-md border px-3'>
+                        <FormItem className="flex flex-col justify-start">
+                          <FormLabel>{t("Paid User")}</FormLabel>
+                          <div className="flex h-10 items-center gap-2 rounded-md border px-3">
                             <FormControl>
                               <Switch
                                 checked={!!field.value}
                                 onCheckedChange={field.onChange}
                               />
                             </FormControl>
-                            <span className='text-muted-foreground text-xs'>
+                            <span className="text-muted-foreground text-xs">
                               {field.value
-                                ? t('Marked as paid user')
-                                : t('Not a paid user')}
+                                ? t("Marked as paid user")
+                                : t("Not a paid user")}
                             </span>
                           </div>
                           <FormDescription>
                             {t(
-                              'Paid users will have access to paid-only features'
+                              "Paid users will have access to paid-only features",
                             )}
                           </FormDescription>
                           <FormMessage />
@@ -480,44 +533,135 @@ export function UsersMutateDrawer({
                 </div>
               )}
 
+              {canEditAdminPermissions &&
+                targetIsAdmin &&
+                permissionCatalog.resources.length > 0 && (
+                  <SideDrawerSection>
+                    <h3 className="text-sm font-medium">
+                      {t("Admin Permissions")}
+                    </h3>
+                    <p className="text-muted-foreground text-xs">
+                      {t(
+                        "Default administrator permissions can be overridden for this user.",
+                      )}
+                    </p>
+                    <FormField
+                      control={form.control}
+                      name="admin_permissions"
+                      render={({ field }) => {
+                        const selected = normalizeAdminPermissions(
+                          field.value,
+                          permissionCatalog,
+                        );
+                        return (
+                          <FormItem>
+                            <div className="space-y-3">
+                              {permissionCatalog.resources.map((resource) => (
+                                <div
+                                  key={resource.resource}
+                                  className="space-y-2 rounded-md border p-3"
+                                >
+                                  <div className="text-sm font-medium">
+                                    {t(resource.label_key)}
+                                  </div>
+                                  <div className="space-y-2">
+                                    {resource.actions.map((option) => (
+                                      <label
+                                        key={option.action}
+                                        className="flex items-start gap-3"
+                                      >
+                                        <Checkbox
+                                          checked={
+                                            selected[resource.resource]?.[
+                                              option.action
+                                            ] === true
+                                          }
+                                          onCheckedChange={(checked) => {
+                                            field.onChange({
+                                              ...selected,
+                                              [resource.resource]: {
+                                                ...selected[resource.resource],
+                                                [option.action]:
+                                                  checked === true,
+                                              },
+                                            });
+                                          }}
+                                        />
+                                        <span className="flex flex-col gap-1">
+                                          <span className="text-sm font-medium">
+                                            {t(option.label_key)}
+                                          </span>
+                                          <span className="text-muted-foreground text-xs">
+                                            {t(option.description_key)}
+                                          </span>
+                                        </span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                            <FormMessage />
+                          </FormItem>
+                        );
+                      }}
+                    />
+                    {currentUser && (
+                      <p className="text-muted-foreground text-xs">
+                        {hasPermission(
+                          currentUser,
+                          ADMIN_PERMISSION_RESOURCES.CHANNEL,
+                          ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE,
+                        )
+                          ? t(
+                              "Your account can edit sensitive channel settings.",
+                            )
+                          : t(
+                              "Your account cannot edit sensitive channel settings.",
+                            )}
+                      </p>
+                    )}
+                  </SideDrawerSection>
+                )}
+
               {/* Binding Information (Read-only) */}
               {isUpdate && (
-                <div className='space-y-4'>
-                  <h3 className='text-sm font-medium'>
-                    {t('Binding Information')}
+                <SideDrawerSection>
+                  <h3 className="text-sm font-medium">
+                    {t("Binding Information")}
                   </h3>
-                  <p className='text-muted-foreground text-xs'>
+                  <p className="text-muted-foreground text-xs">
                     {t(
-                      'Third-party account bindings (read-only, managed by user in profile settings)'
+                      "Third-party account bindings (read-only, managed by user in profile settings)",
                     )}
                   </p>
 
-                  <div className='space-y-3'>
+                  <div className="flex flex-col gap-3">
                     {BINDING_FIELDS.map(({ key, label }) => (
                       <div key={key}>
-                        <Label className='text-muted-foreground text-xs'>
+                        <Label className="text-muted-foreground text-xs">
                           {t(label)}
                         </Label>
                         <Input
                           value={
-                            (currentRow?.[key as keyof User] as string) || '-'
+                            (currentRow?.[key as keyof User] as string) || "-"
                           }
                           disabled
-                          className='mt-1'
+                          className="mt-1"
                         />
                       </div>
                     ))}
                   </div>
-                </div>
+                </SideDrawerSection>
               )}
             </form>
           </Form>
-          <SheetFooter className='grid grid-cols-2 gap-2 border-t px-4 py-3 sm:flex sm:px-6 sm:py-4'>
-            <SheetClose render={<Button variant='outline' />}>
-              {t('Close')}
+          <SheetFooter className={sideDrawerFooterClassName()}>
+            <SheetClose render={<Button variant="outline" />}>
+              {t("Close")}
             </SheetClose>
-            <Button form='user-form' type='submit' disabled={isSubmitting}>
-              {isSubmitting ? t('Saving...') : t('Save changes')}
+            <Button form="user-form" type="submit" disabled={isSubmitting}>
+              {isSubmitting ? t("Saving...") : t("Save changes")}
             </Button>
           </SheetFooter>
         </SheetContent>
@@ -534,5 +678,5 @@ export function UsersMutateDrawer({
         />
       )}
     </>
-  )
+  );
 }

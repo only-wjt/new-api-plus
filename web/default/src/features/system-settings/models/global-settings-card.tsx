@@ -16,14 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect } from 'react'
-import * as z from 'zod'
-import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useEffect } from 'react'
+import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import * as z from 'zod'
+
+import { Button } from '@/components/design-system/button'
+import { Input } from '@/components/design-system/input'
+import { StatusBadge } from '@/components/status-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
@@ -33,11 +36,16 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { StatusBadge } from '@/components/status-badge'
+
+import {
+  SettingsForm,
+  SettingsSwitchContent,
+  SettingsSwitchItem,
+} from '../components/settings-form-layout'
+import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 
@@ -186,36 +194,33 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
   }
 
   return (
-    <SettingsSection
-      title={t('Global Model Configuration')}
-      description={t(
-        'Control passthrough behavior and connection keep-alive settings'
-      )}
-    >
+    <SettingsSection title={t('Global Model Configuration')}>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className='space-y-6'>
+        <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
+          <SettingsPageFormActions
+            onSave={form.handleSubmit(onSubmit)}
+            isSaving={updateOption.isPending}
+          />
           <FormField
             control={form.control}
             name='global.pass_through_request_enabled'
             render={({ field }) => (
-              <FormItem className='flex flex-row items-center justify-between rounded-lg border p-4'>
-                <div className='space-y-0.5'>
-                  <FormLabel className='text-base'>
-                    {t('Enable Request Passthrough')}
-                  </FormLabel>
+              <SettingsSwitchItem>
+                <SettingsSwitchContent>
+                  <FormLabel>{t('Enable Request Passthrough')}</FormLabel>
                   <FormDescription>
                     {t(
                       'Forward requests directly to upstream providers without any post-processing.'
                     )}
                   </FormDescription>
-                </div>
+                </SettingsSwitchContent>
                 <FormControl>
                   <Switch
                     checked={field.value}
                     onCheckedChange={field.onChange}
                   />
                 </FormControl>
-              </FormItem>
+              </SettingsSwitchItem>
             )}
           />
 
@@ -224,7 +229,9 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
             name='global.thinking_model_blacklist'
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t('Disable thinking processing models')}</FormLabel>
+                <FormLabel>
+                  {t('Models that skip thinking suffix processing')}
+                </FormLabel>
                 <FormControl>
                   <Textarea
                     rows={4}
@@ -242,7 +249,6 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
                   <Button
                     type='button'
                     variant='outline'
-                    size='sm'
                     onClick={() =>
                       formatJsonField('global.thinking_model_blacklist')
                     }
@@ -262,11 +268,7 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
               <h3 className='text-base font-semibold'>
                 {t('ChatCompletions -> Responses Compatibility')}
               </h3>
-              <StatusBadge
-                label={t('Preview')}
-                variant='neutral'
-                copyable={false}
-              />
+              <StatusBadge variant='neutral'>{t('Preview')}</StatusBadge>
             </div>
 
             <Alert>
@@ -299,7 +301,6 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
                     <Button
                       type='button'
                       variant='outline'
-                      size='sm'
                       onClick={() =>
                         form.setValue(
                           'global.chat_completions_to_responses_policy',
@@ -313,7 +314,6 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
                     <Button
                       type='button'
                       variant='outline'
-                      size='sm'
                       onClick={() =>
                         form.setValue(
                           'global.chat_completions_to_responses_policy',
@@ -327,7 +327,6 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
                     <Button
                       type='button'
                       variant='outline'
-                      size='sm'
                       onClick={() =>
                         formatJsonField(
                           'global.chat_completions_to_responses_policy'
@@ -349,24 +348,22 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
             control={form.control}
             name='general_setting.ping_interval_enabled'
             render={({ field }) => (
-              <FormItem className='flex flex-row items-center justify-between rounded-lg border p-4'>
-                <div className='space-y-0.5'>
-                  <FormLabel className='text-base'>
-                    {t('Keep-alive Ping')}
-                  </FormLabel>
+              <SettingsSwitchItem>
+                <SettingsSwitchContent>
+                  <FormLabel>{t('Keep-alive Ping')}</FormLabel>
                   <FormDescription>
                     {t(
                       'Periodically send ping frames to keep streaming connections active.'
                     )}
                   </FormDescription>
-                </div>
+                </SettingsSwitchContent>
                 <FormControl>
                   <Switch
                     checked={field.value}
                     onCheckedChange={field.onChange}
                   />
                 </FormControl>
-              </FormItem>
+              </SettingsSwitchItem>
             )}
           />
 
@@ -402,11 +399,7 @@ export function GlobalSettingsCard({ defaultValues }: GlobalSettingsCardProps) {
               </FormItem>
             )}
           />
-
-          <Button type='submit' disabled={updateOption.isPending}>
-            {updateOption.isPending ? t('Saving...') : t('Save Changes')}
-          </Button>
-        </form>
+        </SettingsForm>
       </Form>
     </SettingsSection>
   )

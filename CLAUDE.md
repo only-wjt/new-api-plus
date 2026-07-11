@@ -5,6 +5,10 @@ alwaysApply: true
 
 # CLAUDE.md — Project Conventions for new-api
 
+@AGENTS.md
+
+本文件保留本 fork 的全部强制规则；同时继承 `AGENTS.md` 中的共享项目规则。若内容存在差异，应采用更严格且不削弱项目保护、跨数据库兼容、计费安全与测试质量约束的规则。
+
 ## Overview
 
 This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI providers (OpenAI, Claude, Gemini, Azure, AWS Bedrock, etc.) behind a unified API, with user management, billing, rate limiting, and an admin dashboard.
@@ -140,4 +144,9 @@ For request structs that are parsed from client JSON and then re-marshaled to up
 ### Rule 7: Billing Expression System — Read `pkg/billingexpr/expr.md`
 
 When working on tiered/dynamic billing (expression-based pricing), you MUST read `pkg/billingexpr/expr.md` first. It documents the design philosophy, expression language (variables, functions, examples), full system architecture (editor → storage → pre-consume → settlement → log display), token normalization rules (`p`/`c` auto-exclusion), quota conversion, and expression versioning. All code changes to the billing expression system must follow the patterns described in that document.
-全部使用中文恢复
+
+### Rule 8: Shared Upstream Rules — Preserve Additive Guidance
+
+The shared `AGENTS.md` rules are additionally mandatory, including its code-quality guidance, centralized quota conversion and saturation auditing requirements, row-lock helper usage, backend test-quality standards, frontend i18n/accessibility conventions, and pull-request governance. These imported rules supplement rather than replace Rules 1–7 above.
+
+回答全部使用中文

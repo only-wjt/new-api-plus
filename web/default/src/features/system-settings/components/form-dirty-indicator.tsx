@@ -16,9 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+
+import { StatusBadge } from '@/components/status-badge'
+
+import { SettingsPageTitleStatusPortal } from './settings-page-context'
 
 type FormDirtyIndicatorProps = {
   isDirty: boolean
@@ -26,7 +28,7 @@ type FormDirtyIndicatorProps = {
 }
 
 /**
- * Visual indicator that the form has unsaved changes
+ * Compact page-title status indicator for unsaved form changes.
  *
  * @example
  * ```tsx
@@ -41,14 +43,10 @@ export function FormDirtyIndicator({
   if (!isDirty) return null
 
   return (
-    <Alert
-      variant='default'
-      className='border-orange-500/50 bg-orange-50 dark:bg-orange-950/20'
-    >
-      <Info className='h-4 w-4 text-orange-600 dark:text-orange-500' />
-      <AlertDescription className='text-orange-800 dark:text-orange-400'>
-        {message ?? t('You have unsaved changes')}
-      </AlertDescription>
-    </Alert>
+    <SettingsPageTitleStatusPortal>
+      <StatusBadge variant='warning'>
+        {message ? t(message) : t('Unsaved changes')}
+      </StatusBadge>
+    </SettingsPageTitleStatusPortal>
   )
 }

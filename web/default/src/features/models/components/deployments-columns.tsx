@@ -16,13 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef } from '@tanstack/react-table'
 import { Eye, Info, Pencil, Settings2, Timer, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+
+import { DataTableRowActionMenu } from '@/components/data-table/core/row-action-menu'
+import { Button } from '@/components/design-system/button'
+import { CopyableStatusBadge, StatusBadge } from '@/components/status-badge'
+import { TableId } from '@/components/table-id'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+} from '@/components/ui/dropdown-menu'
 import { formatTimestampToDate } from '@/lib/format'
-import { Button } from '@/components/ui/button'
-import { DataTableColumnHeader } from '@/components/data-table/column-header'
-import { StatusBadge } from '@/components/status-badge'
+
 import { getDeploymentStatusConfig } from '../constants'
 import {
   formatRemainingMinutes,
@@ -44,21 +52,16 @@ export function useDeploymentsColumns(opts: {
   return [
     {
       accessorKey: 'id',
-      meta: { label: t('ID'), mobileHidden: true },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('ID')} />
-      ),
+      header: t('ID'),
+      meta: {
+        cardRole: 'secondary',
+        cardOrder: 10,
+        cardSpan: 2,
+        contentMode: 'full',
+      },
       cell: ({ row }) => {
         const id = row.original.id
-        return (
-          <StatusBadge
-            label={String(id)}
-            variant='neutral'
-            copyText={String(id)}
-            size='sm'
-            className='font-mono'
-          />
-        )
+        return <TableId value={id} />
       },
       size: 120,
     },
@@ -66,28 +69,31 @@ export function useDeploymentsColumns(opts: {
       id: 'name',
       accessorFn: (row) =>
         row.container_name || row.deployment_name || row.name || '',
-      meta: { label: t('Name'), mobileTitle: true },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('Name')} />
-      ),
+      header: t('Name'),
+      meta: {
+        cardRole: 'title',
+        cardSpan: 2,
+        contentMode: 'wrap',
+      },
       cell: ({ getValue }) => {
         const name = String(getValue() || '-') || '-'
         return (
-          <StatusBadge
-            label={name}
+          <CopyableStatusBadge
+            value={name}
             variant='neutral'
-            copyText={name}
             size='sm'
-            className='font-mono'
-          />
+            className='h-auto overflow-visible [overflow-wrap:anywhere] whitespace-normal [&_[data-slot=status-badge-label]]:overflow-visible [&_[data-slot=status-badge-label]]:text-clip [&_[data-slot=status-badge-label]]:whitespace-normal'
+          >
+            {name}
+          </CopyableStatusBadge>
         )
       },
       minSize: 220,
     },
     {
       accessorKey: 'status',
-      meta: { label: t('Status'), mobileBadge: true },
       header: t('Status'),
+      meta: { cardRole: 'badge', contentMode: 'wrap' },
       cell: ({ row }) => {
         const raw = row.original.status
         const key = normalizeDeploymentStatus(raw)
@@ -97,13 +103,9 @@ export function useDeploymentsColumns(opts: {
           variant: 'neutral' as const,
         }
         return (
-          <StatusBadge
-            label={config.label}
-            variant={config.variant}
-            showDot={config.showDot}
-            size='sm'
-            copyable={false}
-          />
+          <StatusBadge variant={config.variant} size='sm'>
+            {config.label}
+          </StatusBadge>
         )
       },
       filterFn: (row, id, value) => {
@@ -122,27 +124,33 @@ export function useDeploymentsColumns(opts: {
     },
     {
       accessorKey: 'provider',
-      meta: { label: t('Provider') },
       header: t('Provider'),
       cell: ({ row }) => {
         const provider = row.original.provider
-        if (!provider)
+        if (!provider) {
           return <span className='text-muted-foreground text-xs'>-</span>
+        }
         return (
           <StatusBadge
-            label={String(provider)}
-            autoColor={String(provider)}
+            variant='neutral'
             size='sm'
-            copyable={false}
-          />
+            className='h-auto overflow-visible [overflow-wrap:anywhere] whitespace-normal [&_[data-slot=status-badge-label]]:overflow-visible [&_[data-slot=status-badge-label]]:text-clip [&_[data-slot=status-badge-label]]:whitespace-normal'
+          >
+            {String(provider)}
+          </StatusBadge>
         )
       },
       size: 140,
       enableSorting: false,
+      meta: {
+        cardRole: 'primary',
+        cardOrder: 10,
+        cardSpan: 2,
+        contentMode: 'wrap',
+      },
     },
     {
       accessorKey: 'time_remaining',
-      meta: { label: t('Time remaining') },
       header: t('Time remaining'),
       cell: ({ row }) => {
         const status = normalizeDeploymentStatus(row.original.status)
@@ -172,12 +180,9 @@ export function useDeploymentsColumns(opts: {
             <div className='flex flex-wrap items-center gap-2'>
               <span className='font-medium'>{remainingText}</span>
               {status === 'running' && percentRemain !== null ? (
-                <StatusBadge
-                  label={`${percentRemain}%`}
-                  variant='info'
-                  size='sm'
-                  copyable={false}
-                />
+                <StatusBadge variant='info' size='sm'>
+                  {`${percentRemain}%`}
+                </StatusBadge>
               ) : null}
             </div>
             {remainingHuman ? (
@@ -190,11 +195,22 @@ export function useDeploymentsColumns(opts: {
       },
       minSize: 220,
       enableSorting: false,
+      meta: {
+        cardRole: 'primary',
+        cardOrder: 20,
+        cardSpan: 2,
+        contentMode: 'full',
+      },
     },
     {
       id: 'hardware',
-      meta: { label: t('Hardware'), mobileHidden: true },
       header: t('Hardware'),
+      meta: {
+        cardRole: 'secondary',
+        cardOrder: 20,
+        cardSpan: 2,
+        contentMode: 'wrap',
+      },
       accessorFn: (row) =>
         row.hardware_info || row.hardware_name || row.brand_name || '',
       cell: ({ row }) => {
@@ -207,16 +223,19 @@ export function useDeploymentsColumns(opts: {
           typeof row.original.hardware_quantity === 'number'
             ? row.original.hardware_quantity
             : null
-        if (!hardware)
+        if (!hardware) {
           return <span className='text-muted-foreground text-xs'>-</span>
+        }
         return (
-          <div className='flex flex-wrap items-center gap-2'>
-            <StatusBadge
-              label={String(hardware)}
+          <div className='flex max-w-full min-w-0 flex-wrap items-center gap-2'>
+            <CopyableStatusBadge
+              value={String(hardware)}
               variant='neutral'
-              copyText={String(hardware)}
               size='sm'
-            />
+              className='h-auto overflow-visible [overflow-wrap:anywhere] whitespace-normal [&_[data-slot=status-badge-label]]:overflow-visible [&_[data-slot=status-badge-label]]:text-clip [&_[data-slot=status-badge-label]]:whitespace-normal'
+            >
+              {String(hardware)}
+            </CopyableStatusBadge>
             {qty !== null ? (
               <span className='text-muted-foreground text-xs'>×{qty}</span>
             ) : null}
@@ -228,17 +247,19 @@ export function useDeploymentsColumns(opts: {
     },
     {
       accessorKey: 'created_at',
-      meta: { label: t('Created'), mobileHidden: true },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('Created')} />
-      ),
+      header: t('Created'),
+      meta: {
+        cardRole: 'secondary',
+        cardOrder: 30,
+        contentMode: 'full',
+      },
       cell: ({ row }) => {
-        const ts =
-          typeof row.original.created_at === 'number'
-            ? row.original.created_at
-            : typeof row.original.created_at === 'string'
-              ? Number(row.original.created_at)
-              : undefined
+        let ts: number | undefined
+        if (typeof row.original.created_at === 'number') {
+          ts = row.original.created_at
+        } else if (typeof row.original.created_at === 'string') {
+          ts = Number(row.original.created_at)
+        }
         return (
           <div className='min-w-[140px] font-mono text-sm'>
             {formatTimestampToDate(ts)}
@@ -249,6 +270,7 @@ export function useDeploymentsColumns(opts: {
     },
     {
       id: 'actions',
+      header: () => t('Actions'),
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => {
@@ -260,59 +282,55 @@ export function useDeploymentsColumns(opts: {
           ''
 
         return (
-          <div className='flex items-center gap-1'>
+          <div className='-ml-2.5 flex items-center gap-1'>
             <Button
               variant='ghost'
-              size='sm'
+              size='icon-sm'
               onClick={() => opts.onViewLogs(id)}
-              title={t('View logs')}
+              aria-label={t('View logs')}
             >
-              <Eye className='h-4 w-4' />
+              <Eye />
             </Button>
-            <Button
-              variant='ghost'
-              size='sm'
-              onClick={() => opts.onViewDetails(id)}
-              title={t('View details')}
-            >
-              <Info className='h-4 w-4' />
-            </Button>
-            <Button
-              variant='ghost'
-              size='sm'
-              onClick={() => opts.onUpdateConfig(id)}
-              title={t('Update configuration')}
-            >
-              <Settings2 className='h-4 w-4' />
-            </Button>
-            <Button
-              variant='ghost'
-              size='sm'
-              onClick={() => opts.onExtend(id)}
-              title={t('Extend deployment')}
-            >
-              <Timer className='h-4 w-4' />
-            </Button>
-            <Button
-              variant='ghost'
-              size='sm'
-              onClick={() => opts.onRename(id, String(currentName))}
-              title={t('Rename deployment')}
-            >
-              <Pencil className='h-4 w-4' />
-            </Button>
-            <Button
-              variant='ghost'
-              size='sm'
-              onClick={() => opts.onDelete(row.original)}
-              title={t('Delete')}
-            >
-              <Trash2 className='h-4 w-4 text-red-500' />
-            </Button>
+            <DataTableRowActionMenu ariaLabel={t('Open menu')}>
+              <DropdownMenuItem onClick={() => opts.onViewDetails(id)}>
+                {t('View details')}
+                <DropdownMenuShortcut>
+                  <Info size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => opts.onUpdateConfig(id)}>
+                {t('Update configuration')}
+                <DropdownMenuShortcut>
+                  <Settings2 size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => opts.onExtend(id)}>
+                {t('Extend deployment')}
+                <DropdownMenuShortcut>
+                  <Timer size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => opts.onRename(id, currentName)}>
+                {t('Rename deployment')}
+                <DropdownMenuShortcut>
+                  <Pencil size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => opts.onDelete(row.original)}
+                className='text-destructive focus:text-destructive'
+              >
+                {t('Delete')}
+                <DropdownMenuShortcut>
+                  <Trash2 size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </DataTableRowActionMenu>
           </div>
         )
       },
-      size: 180,
+      meta: { pinned: 'right' as const },
     },
   ]
 }

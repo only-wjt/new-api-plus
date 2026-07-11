@@ -14,19 +14,20 @@ import (
 
 type AwsClaudeRequest struct {
 	// AnthropicVersion should be "bedrock-2023-05-31"
-	AnthropicVersion string              `json:"anthropic_version"`
-	AnthropicBeta    json.RawMessage     `json:"anthropic_beta,omitempty"`
-	System           any                 `json:"system,omitempty"`
-	Messages         []dto.ClaudeMessage `json:"messages"`
-	MaxTokens        *uint               `json:"max_tokens,omitempty"`
-	Temperature      *float64            `json:"temperature,omitempty"`
-	TopP             *float64            `json:"top_p,omitempty"`
-	TopK             *int                `json:"top_k,omitempty"`
-	StopSequences    []string            `json:"stop_sequences,omitempty"`
-	Tools            any                 `json:"tools,omitempty"`
-	ToolChoice       any                 `json:"tool_choice,omitempty"`
-	Thinking         *dto.Thinking       `json:"thinking,omitempty"`
-	OutputConfig     json.RawMessage     `json:"output_config,omitempty"`
+	AnthropicVersion  string              `json:"anthropic_version"`
+	AnthropicBeta     json.RawMessage     `json:"anthropic_beta,omitempty"`
+	System            any                 `json:"system,omitempty"`
+	Messages          []dto.ClaudeMessage `json:"messages"`
+	MaxTokens         *uint               `json:"max_tokens,omitempty"`
+	Temperature       *float64            `json:"temperature,omitempty"`
+	TopP              *float64            `json:"top_p,omitempty"`
+	TopK              *int                `json:"top_k,omitempty"`
+	StopSequences     []string            `json:"stop_sequences,omitempty"`
+	Tools             any                 `json:"tools,omitempty"`
+	ToolChoice        any                 `json:"tool_choice,omitempty"`
+	ContextManagement json.RawMessage     `json:"context_management,omitempty"`
+	Thinking          *dto.Thinking       `json:"thinking,omitempty"`
+	OutputConfig      json.RawMessage     `json:"output_config,omitempty"`
 	//Metadata         json.RawMessage     `json:"metadata,omitempty"`
 }
 
@@ -73,9 +74,9 @@ type NovaRequest struct {
 
 type NovaInferenceConfig struct {
 	MaxTokens     *int     `json:"maxTokens,omitempty"`     // 最大生成的 token 数
-	Temperature   *float64 `json:"temperature,omitempty"`   // 随机性 (默认 0.7, 范围 0-1)
-	TopP          *float64 `json:"topP,omitempty"`          // nucleus sampling (默认 0.9, 范围 0-1)
-	TopK          *int     `json:"topK,omitempty"`          // 限制候选 token 数 (默认 50, 范围 0-128)
+	Temperature   float64  `json:"temperature,omitempty"`   // 随机性 (默认 0.7, 范围 0-1)
+	TopP          float64  `json:"topP,omitempty"`          // nucleus sampling (默认 0.9, 范围 0-1)
+	TopK          int      `json:"topK,omitempty"`          // 限制候选 token 数 (默认 50, 范围 0-128)
 	StopSequences []string `json:"stopSequences,omitempty"` // 停止生成的序列
 }
 
@@ -94,22 +95,22 @@ func convertToNovaRequest(req *dto.GeneralOpenAIRequest) *NovaRequest {
 		Messages:      novaMessages,
 	}
 
+	maxTokens := req.GetMaxTokensPtr()
 	// 设置推理配置
-	maxTokensPtr := req.GetMaxTokensPtr()
-	if maxTokensPtr != nil || req.Temperature != nil || req.TopP != nil || req.TopK != nil || req.Stop != nil {
+	if maxTokens != nil || (req.Temperature != nil && *req.Temperature != 0) || (req.TopP != nil && *req.TopP != 0) || (req.TopK != nil && *req.TopK != 0) || req.Stop != nil {
 		novaReq.InferenceConfig = &NovaInferenceConfig{}
-		if maxTokensPtr != nil {
-			maxTokens := int(*maxTokensPtr)
-			novaReq.InferenceConfig.MaxTokens = &maxTokens
+		if maxTokens != nil {
+			value := int(*maxTokens)
+			novaReq.InferenceConfig.MaxTokens = &value
 		}
-		if req.Temperature != nil {
-			novaReq.InferenceConfig.Temperature = req.Temperature
+		if req.Temperature != nil && *req.Temperature != 0 {
+			novaReq.InferenceConfig.Temperature = *req.Temperature
 		}
-		if req.TopP != nil {
-			novaReq.InferenceConfig.TopP = req.TopP
+		if req.TopP != nil && *req.TopP != 0 {
+			novaReq.InferenceConfig.TopP = *req.TopP
 		}
-		if req.TopK != nil {
-			novaReq.InferenceConfig.TopK = req.TopK
+		if req.TopK != nil && *req.TopK != 0 {
+			novaReq.InferenceConfig.TopK = *req.TopK
 		}
 		if req.Stop != nil {
 			if stopSequences := parseStopSequences(req.Stop); len(stopSequences) > 0 {

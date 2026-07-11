@@ -16,19 +16,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState, useRef, useEffect } from 'react'
 import { ExternalLink, Copy, Music } from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
+
+import { Button } from '@/components/design-system/button'
+import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
+import { ScrollArea } from '@/components/ui/scroll-area'
 
 export interface AudioClip {
   clip_id?: string
@@ -92,12 +88,9 @@ function AudioClipCard({ clip }: { clip: AudioClip }) {
         <div className='mb-1 flex items-center gap-2'>
           <span className='truncate text-sm font-medium'>{title}</span>
           {duration != null && duration > 0 && (
-            <StatusBadge
-              label={formatDuration(duration)}
-              variant='neutral'
-              className='shrink-0'
-              copyable={false}
-            />
+            <StatusBadge variant='neutral' className='shrink-0'>
+              {formatDuration(duration)}
+            </StatusBadge>
           )}
         </div>
 
@@ -112,8 +105,6 @@ function AudioClipCard({ clip }: { clip: AudioClip }) {
             </span>
             <Button
               variant='outline'
-              size='sm'
-              className='h-7 gap-1 text-xs'
               onClick={() => window.open(audioUrl, '_blank')}
             >
               <ExternalLink className='h-3 w-3' />
@@ -121,8 +112,6 @@ function AudioClipCard({ clip }: { clip: AudioClip }) {
             </Button>
             <Button
               variant='outline'
-              size='sm'
-              className='h-7 gap-1 text-xs'
               onClick={() => {
                 navigator.clipboard.writeText(audioUrl)
                 toast.success(t('Copied'))
@@ -152,32 +141,33 @@ export function AudioPreviewDialog(props: AudioPreviewDialogProps) {
   const clips = Array.isArray(props.clips) ? props.clips : []
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className='sm:max-w-lg'>
-        <DialogHeader>
-          <DialogTitle className='flex items-center gap-2'>
-            <Music className='h-5 w-5' />
-            {t('Audio Preview')}
-          </DialogTitle>
-        </DialogHeader>
-
-        {clips.length === 0 ? (
-          <p className='text-muted-foreground py-4 text-center text-sm'>
-            {t('None')}
-          </p>
-        ) : (
-          <ScrollArea className='max-h-[60vh]'>
-            <div className='space-y-3 pr-2'>
-              {clips.map((clip, idx) => (
-                <AudioClipCard
-                  key={clip.clip_id || clip.id || idx}
-                  clip={clip}
-                />
-              ))}
-            </div>
-          </ScrollArea>
-        )}
-      </DialogContent>
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title={
+        <>
+          <Music className='h-5 w-5' />
+          {t('Audio Preview')}
+        </>
+      }
+      contentClassName='sm:max-w-lg'
+      titleClassName='flex items-center gap-2'
+      contentHeight='auto'
+      bodyClassName='space-y-4'
+    >
+      {clips.length === 0 ? (
+        <p className='text-muted-foreground py-4 text-center text-sm'>
+          {t('None')}
+        </p>
+      ) : (
+        <ScrollArea className='max-h-[60vh]'>
+          <div className='space-y-3 pr-2'>
+            {clips.map((clip, idx) => (
+              <AudioClipCard key={clip.clip_id || clip.id || idx} clip={clip} />
+            ))}
+          </div>
+        </ScrollArea>
+      )}
     </Dialog>
   )
 }

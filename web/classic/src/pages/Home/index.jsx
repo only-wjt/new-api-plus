@@ -237,11 +237,11 @@ const Home = () => {
       <Qingyan.Color size={40} key='qingyan' />,
       <DeepSeek.Color size={40} key='deepseek' />,
       <Qwen.Color size={40} key='qwen' />,
-      <Midjourney size={40} key='midjourney' />,
+      <MjProxyIcon size={40} key='midjourney' />,
       <Grok size={40} key='grok' />,
       <AzureAI.Color size={40} key='azure' />,
       <Hunyuan.Color size={40} key='hunyuan' />,
-      <Xinference size={40} key='xinference' />,
+      <Xinference.Color size={40} key='xinference' />,
     ],
     [],
   );
@@ -377,8 +377,8 @@ const Home = () => {
   );
 
   const renderStructuredHome = () => (
-    <div className='w-full overflow-x-hidden'>
-      <div className='w-full relative overflow-x-hidden'>
+    <div className='classic-home-default w-full overflow-x-hidden'>
+      <div className='classic-home-hero w-full relative overflow-x-hidden'>
         <div className='blur-ball blur-ball-indigo' />
         <div className='blur-ball blur-ball-teal' />
         <div className='flex items-center justify-center h-full px-4 pt-14 pb-8 md:pt-18 md:pb-10 lg:pt-24 lg:pb-12 mt-10'>
@@ -638,8 +638,8 @@ const Home = () => {
   );
 
   const renderDefaultHome = () => (
-    <div className='w-full overflow-x-hidden'>
-      <div className='w-full border-b border-semi-color-border min-h-[500px] md:min-h-[600px] lg:min-h-[700px] relative overflow-x-hidden'>
+    <div className='classic-home-default w-full overflow-x-hidden'>
+      <div className='classic-home-hero w-full border-b border-semi-color-border min-h-[500px] md:min-h-[600px] lg:min-h-[700px] relative overflow-x-hidden'>
         <div className='blur-ball blur-ball-indigo' />
         <div className='blur-ball blur-ball-teal' />
         <div className='flex items-center justify-center h-full px-4 py-20 md:py-24 lg:py-32 mt-10'>
@@ -748,7 +748,7 @@ const Home = () => {
         : homePageContentLoaded && homePageContent === ''
           ? renderDefaultHome()
           : (
-            <div className='overflow-x-hidden w-full'>
+            <div className='classic-page-fill overflow-x-hidden w-full'>
               {homePageContent.startsWith('https://') ? (
                 <iframe src={homePageContent} className='w-full h-screen border-none' />
               ) : (

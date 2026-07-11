@@ -20,20 +20,24 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from 'react'
+
 import { getCookie, removeCookie, setCookie } from '@/lib/cookies'
 import {
   CONTENT_LAYOUT_VALUES,
   type ContentLayout,
   DEFAULT_THEME_CUSTOMIZATION,
+  resolveThemeFont,
   THEME_COOKIE_KEYS,
+  THEME_FONT_VALUES,
   THEME_PRESET_VALUES,
   THEME_RADIUS_VALUES,
   THEME_SCALE_VALUES,
   type ThemeCustomization,
+  type ThemeFont,
   type ThemePreset,
   type ThemeRadius,
   type ThemeScale,
@@ -65,6 +69,7 @@ type ThemeCustomizationContextType = {
   defaults: ThemeCustomization
   customization: ThemeCustomization
   setPreset: (preset: ThemePreset) => void
+  setFont: (font: ThemeFont) => void
   setRadius: (radius: ThemeRadius) => void
   setScale: (scale: ThemeScale) => void
   setContentLayout: (contentLayout: ContentLayout) => void
@@ -79,6 +84,7 @@ const FALLBACK_CONTEXT: ThemeCustomizationContextType = {
   defaults: DEFAULT_THEME_CUSTOMIZATION,
   customization: DEFAULT_THEME_CUSTOMIZATION,
   setPreset: () => {},
+  setFont: () => {},
   setRadius: () => {},
   setScale: () => {},
   setContentLayout: () => {},
@@ -96,6 +102,13 @@ export function ThemeCustomizationProvider(props: {
       THEME_COOKIE_KEYS.preset,
       THEME_PRESET_VALUES,
       DEFAULT_THEME_CUSTOMIZATION.preset
+    )
+  )
+  const [font, _setFont] = useState<ThemeFont>(() =>
+    readCookie<ThemeFont>(
+      THEME_COOKIE_KEYS.font,
+      THEME_FONT_VALUES,
+      DEFAULT_THEME_CUSTOMIZATION.font
     )
   )
   const [radius, _setRadius] = useState<ThemeRadius>(() =>
@@ -120,30 +133,42 @@ export function ThemeCustomizationProvider(props: {
     )
   )
 
-  // Mirror state to the <body> via data-* attributes so theme-presets.css can
-  // override CSS variables at the right cascade layer.
-  useEffect(() => {
+  // Mirror state to <body> via data-* attributes before paint so theme-
+  // presets.css can override CSS variables without a one-frame size/font flash.
+  // useLayoutEffect (not useEffect) is required: useEffect runs after paint,
+  // which is exactly when users see text jump from default → cookie scale/font.
+  useLayoutEffect(() => {
     applyAttribute(
       'data-theme-preset',
       preset === DEFAULT_THEME_CUSTOMIZATION.preset ? null : preset
     )
   }, [preset])
 
-  useEffect(() => {
+  // Font is the one axis where we resolve before writing the attribute:
+  // the persisted preference may be `default`, but CSS works in terms of
+  // the concrete `sans`/`serif` choice that should drive the cascade.
+  // Resolving here (instead of in CSS via `:not()` selectors) keeps the
+  // stylesheet to one simple `[data-theme-font='serif']` selector and lets
+  // future presets opt into typography via `PRESET_DEFAULT_FONT` alone.
+  useLayoutEffect(() => {
+    applyAttribute('data-theme-font', resolveThemeFont(font, preset))
+  }, [font, preset])
+
+  useLayoutEffect(() => {
     applyAttribute(
       'data-theme-radius',
       radius === DEFAULT_THEME_CUSTOMIZATION.radius ? null : radius
     )
   }, [radius])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyAttribute(
       'data-theme-scale',
       scale === DEFAULT_THEME_CUSTOMIZATION.scale ? null : scale
     )
   }, [scale])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyAttribute('data-theme-content-layout', contentLayout)
   }, [contentLayout])
 
@@ -153,6 +178,15 @@ export function ThemeCustomizationProvider(props: {
       removeCookie(THEME_COOKIE_KEYS.preset)
     } else {
       setCookie(THEME_COOKIE_KEYS.preset, value, COOKIE_MAX_AGE)
+    }
+  }, [])
+
+  const setFont = useCallback((value: ThemeFont) => {
+    _setFont(value)
+    if (value === DEFAULT_THEME_CUSTOMIZATION.font) {
+      removeCookie(THEME_COOKIE_KEYS.font)
+    } else {
+      setCookie(THEME_COOKIE_KEYS.font, value, COOKIE_MAX_AGE)
     }
   }, [])
 
@@ -185,16 +219,18 @@ export function ThemeCustomizationProvider(props: {
 
   const resetCustomization = useCallback(() => {
     setPreset(DEFAULT_THEME_CUSTOMIZATION.preset)
+    setFont(DEFAULT_THEME_CUSTOMIZATION.font)
     setRadius(DEFAULT_THEME_CUSTOMIZATION.radius)
     setScale(DEFAULT_THEME_CUSTOMIZATION.scale)
     setContentLayout(DEFAULT_THEME_CUSTOMIZATION.contentLayout)
-  }, [setPreset, setRadius, setScale, setContentLayout])
+  }, [setPreset, setFont, setRadius, setScale, setContentLayout])
 
   const value = useMemo<ThemeCustomizationContextType>(
     () => ({
       defaults: DEFAULT_THEME_CUSTOMIZATION,
-      customization: { preset, radius, scale, contentLayout },
+      customization: { preset, font, radius, scale, contentLayout },
       setPreset,
+      setFont,
       setRadius,
       setScale,
       setContentLayout,
@@ -202,10 +238,12 @@ export function ThemeCustomizationProvider(props: {
     }),
     [
       preset,
+      font,
       radius,
       scale,
       contentLayout,
       setPreset,
+      setFont,
       setRadius,
       setScale,
       setContentLayout,

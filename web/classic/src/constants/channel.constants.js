@@ -22,12 +22,12 @@ export const CHANNEL_OPTIONS = [
   {
     value: 2,
     color: 'light-blue',
-    label: 'Midjourney Proxy',
+    label: 'MjProxy',
   },
   {
     value: 5,
     color: 'blue',
-    label: 'Midjourney Proxy Plus',
+    label: 'MjProxyPlus',
   },
   {
     value: 36,
@@ -187,7 +187,7 @@ export const CHANNEL_OPTIONS = [
   {
     value: 57,
     color: 'blue',
-    label: 'Codex (OpenAI OAuth)',
+    label: 'ChatGPT Subscription (Codex)',
   },
 ];
 
@@ -196,4 +196,4 @@ export const MODEL_FETCHABLE_CHANNEL_TYPES = new Set([
   1, 4, 14, 34, 17, 26, 27, 24, 47, 25, 20, 23, 31, 40, 42, 48, 43,
 ]);
 
-export const MODEL_TABLE_PAGE_SIZE = 10;
+export const MODEL_TABLE_PAGE_SIZE = 20;

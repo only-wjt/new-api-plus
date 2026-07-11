@@ -16,69 +16,91 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { z } from 'zod'
-import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
-import { DEFAULT_GROUP } from '../constants'
-import { type ApiKeyFormData, type ApiKey } from '../types'
+import type { TFunction } from "i18next";
+import { z } from "zod";
+
+import { parseQuotaFromDollars, quotaUnitsToDollars } from "@/lib/format";
+
+import { DEFAULT_GROUP } from "../constants";
+import { type ApiKeyFormData, type ApiKey } from "../types";
 
 function getSafeQuotaDisplayValue(quota: number): number {
-  const rawQuota = Number.isFinite(quota) && quota > 0 ? quota : 0
-  const displayValue = quotaUnitsToDollars(rawQuota)
+  const rawQuota = Number.isFinite(quota) && quota > 0 ? quota : 0;
+  const displayValue = quotaUnitsToDollars(rawQuota);
 
-  return Number.isFinite(displayValue) ? displayValue : 0
+  return Number.isFinite(displayValue) ? displayValue : 0;
 }
 
 function getSafeExpiredDate(expiredTime: number): Date | undefined {
-  if (!Number.isFinite(expiredTime) || expiredTime <= 0) return undefined
+  if (!Number.isFinite(expiredTime) || expiredTime <= 0) return undefined;
 
-  const date = new Date(expiredTime * 1000)
-  if (Number.isNaN(date.getTime())) return undefined
+  const date = new Date(expiredTime * 1000);
+  if (Number.isNaN(date.getTime())) return undefined;
 
-  return date
+  return date;
 }
 
 // ============================================================================
 // Form Schema
 // ============================================================================
 
-export const apiKeyFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  remain_quota_dollars: z.number().min(0).optional(),
-  expired_time: z.date().optional(),
-  unlimited_quota: z.boolean(),
-  model_limits: z.array(z.string()),
-  allow_ips: z.string().optional(),
-  group: z.string().optional(),
-  cross_group_retry: z.boolean().optional(),
-  tokenCount: z.number().min(1).optional(),
-})
+export function getApiKeyFormSchema(t: TFunction) {
+  return z
+    .object({
+      name: z.string().min(1, t("Please enter a name")),
+      remain_quota_dollars: z.number().optional(),
+      expired_time: z.date().optional(),
+      unlimited_quota: z.boolean(),
+      model_limits: z.array(z.string()),
+      allow_ips: z.string().optional(),
+      group: z.string().optional(),
+      cross_group_retry: z.boolean().optional(),
+      tokenCount: z.number().min(1).optional(),
+    })
+    .superRefine((data, ctx) => {
+      if (data.unlimited_quota) {
+        return;
+      }
 
-export type ApiKeyFormValues = z.infer<typeof apiKeyFormSchema>
+      if (
+        data.remain_quota_dollars === undefined ||
+        data.remain_quota_dollars < 0
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["remain_quota_dollars"],
+          message: t("Quota must be zero or greater"),
+        });
+      }
+    });
+}
+
+export type ApiKeyFormValues = z.infer<ReturnType<typeof getApiKeyFormSchema>>;
 
 // ============================================================================
 // Form Defaults
 // ============================================================================
 
 export const API_KEY_FORM_DEFAULT_VALUES: ApiKeyFormValues = {
-  name: '',
+  name: "",
   remain_quota_dollars: 10,
   expired_time: undefined,
   unlimited_quota: true,
   model_limits: [],
-  allow_ips: '',
+  allow_ips: "",
   group: DEFAULT_GROUP,
   cross_group_retry: true,
   tokenCount: 1,
-}
+};
 
 export function getApiKeyFormDefaultValues(
-  defaultUseAutoGroup: boolean
+  defaultUseAutoGroup: boolean,
 ): ApiKeyFormValues {
   return {
     ...API_KEY_FORM_DEFAULT_VALUES,
-    group: defaultUseAutoGroup ? 'auto' : DEFAULT_GROUP,
+    group: defaultUseAutoGroup ? "auto" : DEFAULT_GROUP,
     cross_group_retry: defaultUseAutoGroup,
-  }
+  };
 }
 
 // ============================================================================
@@ -89,7 +111,7 @@ export function getApiKeyFormDefaultValues(
  * Transform form data to API payload
  */
 export function transformFormDataToPayload(
-  data: ApiKeyFormValues
+  data: ApiKeyFormValues,
 ): ApiKeyFormData {
   return {
     name: data.name,
@@ -101,30 +123,32 @@ export function transformFormDataToPayload(
       : -1,
     unlimited_quota: data.unlimited_quota,
     model_limits_enabled: data.model_limits.length > 0,
-    model_limits: data.model_limits.join(','),
-    allow_ips: data.allow_ips || '',
-    group: data.group || '',
-    cross_group_retry: data.group === 'auto' ? !!data.cross_group_retry : false,
-  }
+    model_limits: data.model_limits.join(","),
+    allow_ips: data.allow_ips || "",
+    group: data.group || "",
+    cross_group_retry: data.group === "auto" ? !!data.cross_group_retry : false,
+  };
 }
 
 /**
  * Transform API key data to form defaults
  */
 export function transformApiKeyToFormDefaults(
-  apiKey: ApiKey
+  apiKey: ApiKey,
 ): ApiKeyFormValues {
   return {
     name: apiKey.name,
-    remain_quota_dollars: getSafeQuotaDisplayValue(apiKey.remain_quota),
+    remain_quota_dollars: apiKey.unlimited_quota
+      ? 0
+      : getSafeQuotaDisplayValue(apiKey.remain_quota),
     expired_time: getSafeExpiredDate(apiKey.expired_time),
     unlimited_quota: apiKey.unlimited_quota,
     model_limits: apiKey.model_limits
-      ? apiKey.model_limits.split(',').filter(Boolean)
+      ? apiKey.model_limits.split(",").filter(Boolean)
       : [],
-    allow_ips: apiKey.allow_ips || '',
+    allow_ips: apiKey.allow_ips || "",
     group: apiKey.group || DEFAULT_GROUP,
     cross_group_retry: !!apiKey.cross_group_retry,
     tokenCount: 1,
-  }
+  };
 }

@@ -17,174 +17,253 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 /* eslint-disable react-refresh/only-export-components */
+import { mergeProps } from '@base-ui/react/merge-props'
+import { useRender } from '@base-ui/react/use-render'
+import { cva, type VariantProps } from 'class-variance-authority'
 import * as React from 'react'
-import { type LucideIcon } from 'lucide-react'
-import { stringToColor } from '@/lib/colors'
-import { cn } from '@/lib/utils'
+import { useTranslation } from 'react-i18next'
+
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { cn } from '@/lib/utils'
 
-export const dotColorMap = {
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-destructive',
-  info: 'bg-info',
-  neutral: 'bg-neutral',
-  purple: 'bg-chart-4',
-  amber: 'bg-warning',
-  blue: 'bg-chart-1',
-  cyan: 'bg-chart-2',
-  green: 'bg-success',
-  grey: 'bg-neutral',
-  indigo: 'bg-chart-1',
-  'light-blue': 'bg-info',
-  'light-green': 'bg-success',
-  lime: 'bg-chart-3',
-  orange: 'bg-warning',
-  pink: 'bg-chart-5',
-  red: 'bg-destructive',
-  teal: 'bg-chart-2',
-  violet: 'bg-chart-4',
-  yellow: 'bg-warning',
-} as const
+export type StatusVariant =
+  | 'neutral'
+  | 'info'
+  | 'success'
+  | 'warning'
+  | 'destructive'
 
-export const textColorMap = {
-  success: 'text-success',
-  warning: 'text-warning',
-  danger: 'text-destructive',
-  info: 'text-info',
-  neutral: 'text-muted-foreground',
-  purple: 'text-chart-4',
-  amber: 'text-warning',
-  blue: 'text-chart-1',
-  cyan: 'text-chart-2',
-  green: 'text-success',
-  grey: 'text-muted-foreground',
-  indigo: 'text-chart-1',
-  'light-blue': 'text-info',
-  'light-green': 'text-success',
-  lime: 'text-chart-3',
-  orange: 'text-warning',
-  pink: 'text-chart-5',
-  red: 'text-destructive',
-  teal: 'text-chart-2',
-  violet: 'text-chart-4',
-  yellow: 'text-warning',
-} as const
+export type StatusBadgeAppearance = 'soft' | 'outline' | 'plain'
 
-export type StatusVariant = keyof typeof dotColorMap
+export const statusBadgeVariants = cva(
+  'focus-visible:ring-ring/50 inline-flex w-fit max-w-full min-w-0 shrink items-center justify-center overflow-hidden rounded-md text-ellipsis whitespace-nowrap font-medium tracking-normal outline-none transition-[color,background-color,border-color,filter] duration-150 focus-visible:ring-[3px] has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_[data-icon]]:pointer-events-none [&_[data-icon]]:size-3 [&_[data-icon]]:shrink-0',
+  {
+    variants: {
+      size: {
+        sm: 'h-5 gap-1 px-1.5 text-xs leading-none',
+        md: 'h-6 gap-1.5 px-2 text-sm leading-none',
+      },
+      variant: {
+        neutral: 'text-muted-foreground',
+        info: 'text-status-info',
+        success: 'text-status-success',
+        warning: 'text-status-warning',
+        destructive: 'text-status-destructive',
+      },
+      appearance: {
+        soft: 'border',
+        outline: 'border bg-transparent',
+        plain:
+          'h-auto rounded-none border-0 bg-transparent px-0 py-0 shadow-none',
+      },
+    },
+    compoundVariants: [
+      {
+        variant: 'neutral',
+        appearance: 'soft',
+        className: 'border-border/60 bg-muted/40',
+      },
+      {
+        variant: 'info',
+        appearance: 'soft',
+        className: 'border-info/25 bg-info/10',
+      },
+      {
+        variant: 'success',
+        appearance: 'soft',
+        className: 'border-success/25 bg-success/10',
+      },
+      {
+        variant: 'warning',
+        appearance: 'soft',
+        className: 'border-warning/30 bg-warning/10',
+      },
+      {
+        variant: 'destructive',
+        appearance: 'soft',
+        className: 'border-destructive/25 bg-destructive/10',
+      },
+      {
+        variant: 'neutral',
+        appearance: 'outline',
+        className: 'border-border',
+      },
+      {
+        variant: 'info',
+        appearance: 'outline',
+        className: 'border-info/40',
+      },
+      {
+        variant: 'success',
+        appearance: 'outline',
+        className: 'border-success/40',
+      },
+      {
+        variant: 'warning',
+        appearance: 'outline',
+        className: 'border-warning/45',
+      },
+      {
+        variant: 'destructive',
+        appearance: 'outline',
+        className: 'border-destructive/40',
+      },
+    ],
+    defaultVariants: {
+      appearance: 'soft',
+      size: 'sm',
+      variant: 'neutral',
+    },
+  }
+)
 
-const sizeMap = {
-  sm: 'text-xs gap-1.5',
-  md: 'text-xs gap-1.5',
-  lg: 'text-sm gap-2',
-} as const
-
-export interface StatusBadgeProps extends Omit<
-  React.HTMLAttributes<HTMLSpanElement>,
-  'children'
-> {
-  label?: string
-  children?: React.ReactNode
-  icon?: LucideIcon
-  pulse?: boolean
-  /** When false, hides the leading dot */
-  showDot?: boolean
-  variant?: StatusVariant | null
-  size?: 'sm' | 'md' | 'lg' | null
-  copyable?: boolean
-  copyText?: string
-  autoColor?: string
-}
+export type StatusBadgeProps = useRender.ComponentProps<'span'> &
+  VariantProps<typeof statusBadgeVariants>
 
 export function StatusBadge({
-  label,
+  appearance: appearanceProp,
   children,
-  icon: Icon,
-  variant,
-  size = 'sm',
-  pulse = false,
-  showDot = true,
-  copyable = true,
-  copyText,
-  autoColor,
   className,
-  onClick,
+  render,
+  size: sizeProp,
+  variant: variantProp,
   ...props
 }: StatusBadgeProps) {
-  const { copyToClipboard } = useCopyToClipboard()
+  const appearance = appearanceProp ?? 'soft'
+  const size = sizeProp ?? 'sm'
+  const variant = variantProp ?? 'neutral'
+  const leadingIcons: React.ReactNode[] = []
+  const trailingIcons: React.ReactNode[] = []
+  const labelChildren: React.ReactNode[] = []
 
-  const computedVariant: StatusVariant = autoColor
-    ? (stringToColor(autoColor) as StatusVariant)
-    : (variant ?? 'neutral')
-
-  const handleClick = (e: React.MouseEvent<HTMLSpanElement>) => {
-    if (copyable) {
-      e.stopPropagation()
-      copyToClipboard(copyText || label || '')
+  for (const child of React.Children.toArray(children)) {
+    if (React.isValidElement<{ 'data-icon'?: string }>(child)) {
+      const iconPlacement = child.props['data-icon']
+      if (iconPlacement === 'inline-start') {
+        leadingIcons.push(child)
+        continue
+      }
+      if (iconPlacement === 'inline-end') {
+        trailingIcons.push(child)
+        continue
+      }
     }
-    onClick?.(e)
+    labelChildren.push(child)
   }
 
-  const content =
-    children ?? (label ? <span className='truncate'>{label}</span> : null)
+  return useRender({
+    defaultTagName: 'span',
+    props: mergeProps<'span'>(
+      {
+        className: cn(
+          statusBadgeVariants({ appearance, size, variant }),
+          className
+        ),
+        children: (
+          <>
+            {leadingIcons}
+            {labelChildren.length > 0 && (
+              <span data-slot='status-badge-label' className='min-w-0 truncate'>
+                {labelChildren}
+              </span>
+            )}
+            {trailingIcons}
+          </>
+        ),
+      },
+      props
+    ),
+    render,
+    state: {
+      appearance,
+      size,
+      slot: 'status-badge',
+      variant,
+    },
+  })
+}
+
+export type CopyableStatusBadgeProps = Omit<
+  StatusBadgeProps,
+  'onClick' | 'render'
+> & {
+  value: string
+}
+
+export function CopyableStatusBadge({
+  'aria-label': ariaLabel,
+  children,
+  className,
+  value,
+  ...props
+}: CopyableStatusBadgeProps) {
+  const { t } = useTranslation()
+  const { copyToClipboard } = useCopyToClipboard()
 
   return (
-    <span
-      className={cn(
-        'inline-flex w-fit shrink-0 items-center font-medium whitespace-nowrap',
-        sizeMap[size ?? 'sm'],
-        textColorMap[computedVariant],
-        pulse && 'animate-pulse',
-        copyable &&
-          'cursor-pointer transition-opacity hover:opacity-70 active:scale-95',
-        className
-      )}
-      onClick={handleClick}
-      title={copyable ? `Click to copy: ${copyText || label || ''}` : undefined}
+    <StatusBadge
       {...props}
+      render={<button type='button' />}
+      className={cn('cursor-copy hover:brightness-95', className)}
+      aria-label={ariaLabel ?? `${t('Copy')}: ${value}`}
+      title={t('Copy to clipboard')}
+      onClick={(event) => {
+        event.stopPropagation()
+        void copyToClipboard(value)
+      }}
     >
-      {showDot && (
-        <span
-          className={cn(
-            'inline-block size-1.5 shrink-0 rounded-full',
-            dotColorMap[computedVariant]
-          )}
-          aria-hidden='true'
-        />
-      )}
-      {Icon && <Icon className='size-3 shrink-0' />}
-      {content}
-    </span>
+      {children}
+    </StatusBadge>
   )
 }
 
-export const statusPresets = {
-  active: {
-    variant: 'success' as const,
-    label: 'Active',
-    showDot: true,
-  },
-  inactive: {
-    variant: 'neutral' as const,
-    label: 'Inactive',
-    showDot: true,
-  },
-  invited: {
-    variant: 'info' as const,
-    label: 'Invited',
-    showDot: true,
-  },
-  suspended: {
-    variant: 'danger' as const,
-    label: 'Suspended',
-    showDot: true,
-  },
-  pending: {
-    variant: 'warning' as const,
-    label: 'Pending',
-    showDot: true,
-    pulse: true,
-  },
-} as const
+export interface StatusBadgeListProps<T> extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  'children'
+> {
+  empty?: React.ReactNode
+  getKey?: (item: T, index: number) => React.Key
+  items: T[]
+  max?: number
+  moreLabel?: (remaining: number) => string
+  renderItem: (item: T, index: number) => React.ReactNode
+}
 
-export type StatusPreset = keyof typeof statusPresets
+export function StatusBadgeList<T>(props: StatusBadgeListProps<T>) {
+  const {
+    className,
+    empty = <span className='text-muted-foreground text-xs'>-</span>,
+    getKey,
+    items,
+    max = 2,
+    moreLabel,
+    renderItem,
+    ...domProps
+  } = props
+
+  if (items.length === 0) return empty
+
+  const displayed = items.slice(0, max)
+  const remaining = items.length - max
+
+  return (
+    <div
+      className={cn(
+        'flex max-w-full min-w-0 items-center gap-1 overflow-hidden',
+        className
+      )}
+      {...domProps}
+    >
+      {displayed.map((item, index) => (
+        <React.Fragment key={getKey?.(item, index) ?? index}>
+          {renderItem(item, index)}
+        </React.Fragment>
+      ))}
+      {remaining > 0 && (
+        <StatusBadge className='shrink-0'>
+          {moreLabel?.(remaining) ?? `+${remaining}`}
+        </StatusBadge>
+      )}
+    </div>
+  )
+}

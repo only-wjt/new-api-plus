@@ -17,169 +17,147 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import {
-  LayoutDashboard,
   Activity,
-  AlertTriangle,
-  Key,
-  FileText,
-  Wallet,
   Box,
-  Users,
+  CreditCard,
+  FileText,
+  FlaskConical,
+  Key,
+  LayoutDashboard,
+  ListTodo,
+  MessageSquare,
+  Radio,
+  ServerCog,
+  Settings,
   Ticket,
   User,
-  Command,
-  Radio,
-  FlaskConical,
-  MessageSquare,
-  CreditCard,
-  ListTodo,
-  Settings,
-  HeartPulse,
-  ShieldAlert,
-  SlidersHorizontal,
-} from 'lucide-react'
-import { useTranslation } from 'react-i18next'
-import { WORKSPACE_IDS } from '@/components/layout/lib/workspace-registry'
-import { type SidebarData } from '@/components/layout/types'
+  Users,
+  Wallet,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
 
+import { type SidebarData } from "@/components/layout/types";
+import { ROLE } from "@/lib/roles";
+
+/**
+ * Root navigation groups for the application sidebar.
+ *
+ * These are shown when the URL does not match any nested sidebar view
+ * registered in `layout/lib/sidebar-view-registry.ts`.
+ */
 export function useSidebarData(): SidebarData {
-  const { t } = useTranslation()
+  const { t } = useTranslation();
 
   return {
-    workspaces: [
-      {
-        id: WORKSPACE_IDS.DEFAULT,
-        name: '', // Dynamically fetches system name
-        logo: Command,
-        plan: '', // Dynamically fetches system version
-      },
-      {
-        id: WORKSPACE_IDS.SYSTEM_SETTINGS,
-        name: t('System Settings'),
-        logo: SlidersHorizontal,
-        plan: t('System Administration'),
-      },
-    ],
     navGroups: [
       {
-        id: 'chat',
-        title: t('Chat'),
+        id: "chat",
+        title: t("Chat"),
         items: [
           {
-            title: t('Playground'),
-            url: '/playground',
+            title: t("Playground"),
+            url: "/playground",
             icon: FlaskConical,
           },
           {
-            title: t('Chat'),
+            title: t("Chat"),
             icon: MessageSquare,
-            type: 'chat-presets',
+            type: "chat-presets",
           },
         ],
       },
       {
-        id: 'general',
-        title: t('General'),
+        id: "general",
+        title: t("General"),
         items: [
           {
-            title: t('Overview'),
-            url: '/dashboard/overview',
+            title: t("Overview"),
+            url: "/dashboard/overview",
             icon: Activity,
           },
           {
-            title: t('Dashboard'),
-            url: '/dashboard/models',
+            title: t("Dashboard"),
+            url: "/dashboard/models",
             icon: LayoutDashboard,
           },
           {
-            title: t('API Keys'),
-            url: '/keys',
+            title: t("API Keys"),
+            url: "/keys",
             icon: Key,
           },
           {
-            title: t('Usage Logs'),
-            url: '/usage-logs/common',
-            activeUrls: ['/usage-logs/forbidden'],
-            configUrls: ['/usage-logs/common', '/usage-logs/forbidden'],
+            title: t("Usage Logs"),
+            url: "/usage-logs/common",
             icon: FileText,
           },
           {
-            title: t('Task Logs'),
-            url: '/usage-logs/task',
-            activeUrls: ['/usage-logs/drawing'],
-            configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
+            title: t("Task Logs"),
+            url: "/usage-logs/task",
+            activeUrls: ["/usage-logs/drawing"],
+            configUrls: ["/usage-logs/drawing", "/usage-logs/task"],
             icon: ListTodo,
           },
         ],
       },
       {
-        id: 'personal',
-        title: t('Personal'),
+        id: "personal",
+        title: t("Personal"),
         items: [
           {
-            title: t('Wallet'),
-            url: '/wallet',
+            title: t("Wallet"),
+            url: "/wallet",
             icon: Wallet,
           },
           {
-            title: t('Profile'),
-            url: '/profile',
+            title: t("Profile"),
+            url: "/profile",
             icon: User,
           },
         ],
       },
       {
-        id: 'admin',
-        title: t('Admin'),
+        id: "admin",
+        title: t("Admin"),
         items: [
           {
-            title: t('Channels'),
-            url: '/channels',
+            title: t("Channels"),
+            url: "/channels",
             icon: Radio,
           },
           {
-            title: t('Cooldown and health'),
-            url: '/channel-health',
-            icon: HeartPulse,
-          },
-          {
-            title: t('Monitor alerts'),
-            url: '/monitor-alert',
-            icon: AlertTriangle,
-          },
-          {
-            title: t('Models'),
-            url: '/models/metadata',
+            title: t("Models"),
+            url: "/models/metadata",
             icon: Box,
           },
           {
-            title: t('Users'),
-            url: '/users',
+            title: t("Users"),
+            url: "/users",
             icon: Users,
           },
           {
-            title: t('Redemption Codes'),
-            url: '/redemption-codes',
+            title: t("Redemption Codes"),
+            url: "/redemption-codes",
             icon: Ticket,
           },
           {
-            title: t('Forbidden Words'),
-            url: '/forbidden-words',
-            icon: ShieldAlert,
-          },
-          {
-            title: t('Subscription Management'),
-            url: '/subscriptions',
+            title: t("Subscriptions"),
+            url: "/subscriptions",
             icon: CreditCard,
           },
           {
-            title: t('System Settings'),
-            url: '/system-settings/site',
-            activeUrls: ['/system-settings'],
+            title: t("System Info"),
+            url: "/system-info",
+            icon: ServerCog,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t("System Settings"),
+            url: "/system-settings/site",
+            activeUrls: ["/system-settings"],
             icon: Settings,
           },
         ],
       },
     ],
-  }
+  };
 }
