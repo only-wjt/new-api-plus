@@ -5,6 +5,13 @@
     "default",
     "classic"
   ],
+  "catalogs": {
+    "classic": {
+      "@lobehub/icons": "1.90.0",
+      "react": "^18.3.1",
+      "react-dom": "^18.3.1"
+    }
+  },
   "catalog": {
     "@lobehub/icons": "^5.10.1",
     "@rsbuild/core": "^2.1.4",

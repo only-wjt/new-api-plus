@@ -16,814 +16,1443 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from "react";
-import { type ColumnDef } from "@tanstack/react-table";
-import { CircleAlert, Sparkles, KeyRound } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import { getUserAvatarFallback, getUserAvatarStyle } from "@/lib/avatar";
-import { formatBillingCurrencyFromUSD } from "@/lib/currency";
+/* eslint-disable react-refresh/only-export-components */
+import { useQueryClient } from '@tanstack/react-query'
+import type { ColumnDef } from '@tanstack/react-table'
 import {
-  formatUseTime,
-  formatLogQuota,
-  formatTimestampToDate,
-} from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  ListOrdered,
+  Shuffle,
+  SlidersHorizontal,
+  Snowflake,
+} from 'lucide-react'
+import { useState, useMemo, useContext } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { BadgeListCell } from '@/components/data-table'
+import { Button } from '@/components/design-system/button'
+import { GroupBadge } from '@/components/group-badge'
+import { ProviderBadge } from '@/components/provider-badge'
+import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
+import { TableId } from '@/components/table-id'
+import { TruncatedText } from '@/components/truncated-text'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { DataTableColumnHeader } from "@/components/data-table";
-import { StatusBadge, type StatusBadgeProps } from "@/components/status-badge";
-import type { UsageLog } from "../../data/schema";
+} from '@/components/ui/tooltip'
+import { toIntlLocale } from '@/i18n/languages'
 import {
-  formatModelName,
-  getFirstResponseTimeColor,
-  getResponseTimeColor,
-  getTieredBillingSummary,
-  hasAnyCacheTokens,
-  parseLogOther,
-  isViolationFeeLog,
-} from "../../lib/format";
+  formatCurrencyFromUSD,
+  formatQuotaWithCurrency,
+  getCurrencyLabel,
+} from '@/lib/currency'
+import { formatTimestampToDate } from '@/lib/format'
+import { cn, truncateText } from '@/lib/utils'
+
 import {
-  isDisplayableLogType,
-  isTimingLogType,
-  getLogTypeConfig,
-  isPerCallBilling,
-} from "../../lib/utils";
-import type { LogOtherData } from "../../types";
-import { DetailsDialog } from "../dialogs/details-dialog";
-import { ModelBadge } from "../model-badge";
-import { useUsageLogsContext } from "../usage-logs-provider";
+  type ChannelCooldownEntry,
+  type ChannelHealthScore,
+  getCodexUsage,
+} from '../api'
+import { CHANNEL_STATUS_CONFIG, MODEL_FETCHABLE_TYPES } from '../constants'
+import {
+  formatRelativeTime,
+  formatResponseTime,
+  getBalanceVariant,
+  getChannelTypeIcon,
+  getChannelTypeLabel,
+  getResponseTimeConfig,
+  isMultiKeyChannel,
+  parseModelsList,
+  parseGroupsList,
+  parseChannelSettings,
+  handleUpdateChannelField,
+  handleUpdateTagField,
+  handleUpdateChannelBalance,
+  isTagAggregateRow,
+  type TagRow,
+} from '../lib'
+import { parseUpstreamUpdateMeta } from '../lib/upstream-update-utils'
+import type { Channel } from '../types'
+import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
+import { useChannels } from './channels-provider'
+import { DataTableRowActions } from './data-table-row-actions'
+import { DataTableTagRowActions } from './data-table-tag-row-actions'
+import {
+  CodexUsageDialog,
+  type CodexUsageDialogData,
+} from './dialogs/codex-usage-dialog'
+import { NumericSpinnerInput } from './numeric-spinner-input'
 
-interface DetailSegment {
-  text: string;
-  muted?: boolean;
-  danger?: boolean;
-}
-
-function formatRatioCompact(ratio: number | undefined): string {
-  if (ratio == null || !Number.isFinite(ratio)) return "-";
-  return ratio % 1 === 0
-    ? String(ratio)
-    : ratio.toFixed(4).replace(/\.?0+$/, "");
-}
-
-function getGroupRatioText(other: LogOtherData | null): string | null {
-  const userGroupRatio = other?.user_group_ratio;
-  if (
-    userGroupRatio != null &&
-    userGroupRatio !== -1 &&
-    Number.isFinite(userGroupRatio)
-  ) {
-    return `${formatRatioCompact(userGroupRatio)}x`;
+function parseIonetMeta(otherInfo: string | null | undefined): null | {
+  source?: string
+  deployment_id?: string
+} {
+  if (!otherInfo) {
+    return null
   }
-
-  const groupRatio = other?.group_ratio;
-  if (groupRatio != null && groupRatio !== 1 && Number.isFinite(groupRatio)) {
-    return `${formatRatioCompact(groupRatio)}x`;
-  }
-
-  return null;
-}
-
-function buildDetailSegments(
-  log: UsageLog,
-  other: LogOtherData | null,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): DetailSegment[] {
-  if (log.type === 6) {
-    return [{ text: t("Async task refund") }];
-  }
-
-  if (log.type !== 2) return [];
-
-  const isViolation = isViolationFeeLog(other);
-  if (isViolation) {
-    const segments: DetailSegment[] = [];
-    segments.push({ text: t("Violation Fee"), danger: true });
-    if (other?.violation_fee_code) {
-      segments.push({
-        text: other.violation_fee_code,
-        muted: true,
-      });
+  try {
+    const parsed = JSON.parse(otherInfo)
+    if (parsed && typeof parsed === 'object') {
+      return parsed
     }
-    segments.push({
-      text: `${t("Fee")}: ${formatLogQuota(other?.fee_quota ?? log.quota)}`,
-      muted: true,
-    });
-    return segments;
+  } catch {
+    return null
+  }
+  return null
+}
+
+/**
+ * Upstream update tags (+N / -N) shown on channel name for model-fetchable channels
+ */
+function UpstreamUpdateTags({ channel }: { channel: Channel }) {
+  const { upstream, setCurrentRow } = useChannels()
+  if (!MODEL_FETCHABLE_TYPES.has(channel.type)) {
+    return null
   }
 
-  if (!other) return [];
+  const meta = parseUpstreamUpdateMeta(channel.settings)
+  if (!meta.enabled) {
+    return null
+  }
 
-  const segments: DetailSegment[] = [];
+  const addCount = meta.pendingAddModels.length
+  const removeCount = meta.pendingRemoveModels.length
+  if (addCount === 0 && removeCount === 0) {
+    return null
+  }
 
-  const priceOpts = { digitsLarge: 4, digitsSmall: 6, abbreviate: false };
-  const formatPrice = (price: number) =>
-    `${formatBillingCurrencyFromUSD(price, priceOpts)}/M`;
-  const formatPriceCompact = (price: number) =>
-    formatBillingCurrencyFromUSD(price, priceOpts);
-  const formatPriceList = (prices: string[], showUnit: boolean) => {
-    const text = prices.join(" / ");
-    return showUnit ? `${text}/M` : text;
-  };
-  const isTieredExpr = other.billing_mode === "tiered_expr";
-  const tieredSummary = getTieredBillingSummary(other);
-  if (isTieredExpr) {
-    if (tieredSummary) {
-      const baseEntries = tieredSummary.priceEntries
-        .filter((entry) => ["inputPrice", "outputPrice"].includes(entry.field))
-        .map((entry) => formatPriceCompact(entry.price));
-      if (baseEntries.length > 0) {
-        const tierLabel = tieredSummary.tier.label || t("Default");
-        segments.push({
-          text: `${tierLabel} · ${formatPriceList(baseEntries, true)}`,
-        });
-      }
+  return (
+    <div className='flex items-center gap-0.5'>
+      {addCount > 0 && (
+        <StatusBadge
+          variant='success'
+          size='sm'
+          render={<button type='button' />}
+          className='cursor-pointer'
+          onClick={(e: React.MouseEvent) => {
+            e.stopPropagation()
+            setCurrentRow(channel)
+            upstream.openModal(
+              channel,
+              meta.pendingAddModels,
+              meta.pendingRemoveModels,
+              'add'
+            )
+          }}
+        >
+          {`+${addCount}`}
+        </StatusBadge>
+      )}
+      {removeCount > 0 && (
+        <StatusBadge
+          variant='destructive'
+          size='sm'
+          render={<button type='button' />}
+          className='cursor-pointer'
+          onClick={(e: React.MouseEvent) => {
+            e.stopPropagation()
+            setCurrentRow(channel)
+            upstream.openModal(
+              channel,
+              meta.pendingAddModels,
+              meta.pendingRemoveModels,
+              'remove'
+            )
+          }}
+        >
+          {`-${removeCount}`}
+        </StatusBadge>
+      )}
+    </div>
+  )
+}
 
-      const cacheEntries = tieredSummary.priceEntries
-        .filter((entry) =>
-          ["cacheReadPrice", "cacheCreatePrice", "cacheCreate1hPrice"].includes(
-            entry.field,
-          ),
-        )
-        .map((entry) => {
-          return formatPriceCompact(entry.price);
-        });
-      if (cacheEntries.length > 0) {
-        segments.push({
-          text: `${t("Cache")} ${formatPriceList(cacheEntries, false)}`,
-          muted: true,
-        });
-      }
+/**
+ * Cooldown badge: shows remaining cooldown time + tooltip with details and clear action.
+ *
+ * Supports multi-key channels: when a single channel has multiple cooldown
+ * entries (e.g. cooldown_key like "ch:123:2"), the badge shows the longest
+ * remaining time, and the tooltip lists every entry with its own clear action.
+ */
+function ChannelCooldownBadge({ entries }: { entries: ChannelCooldownEntry[] }) {
+  const { t } = useTranslation()
+  const { clearCooldown } = useChannels()
+  const [pendingClearKey, setPendingClearKey] = useState<string | null>(null)
+  const [isClearing, setIsClearing] = useState(false)
 
-      const otherEntries = tieredSummary.priceEntries
-        .filter(
-          (entry) =>
-            ![
-              "inputPrice",
-              "outputPrice",
-              "cacheReadPrice",
-              "cacheCreatePrice",
-              "cacheCreate1hPrice",
-            ].includes(entry.field),
-        )
-        .map((entry) => `${t(entry.shortLabel)} ${formatPrice(entry.price)}`);
-      if (otherEntries.length > 0) {
-        segments.push({
-          text: otherEntries.join(" · "),
-          muted: true,
-        });
-      }
-    } else {
-      segments.push({
-        text: `${t("Dynamic Pricing")} · ${t("No matching results")}`,
-        muted: true,
-      });
-    }
-  } else {
-    const isPerCall = isPerCallBilling(other.model_price);
-    if (isPerCall) {
-      segments.push({
-        text: `${t("Per-call")} · ${formatBillingCurrencyFromUSD(other.model_price!, priceOpts)}`,
-      });
-    } else if (other.model_ratio != null) {
-      const inputPriceUSD = other.model_ratio * 2.0;
-      const baseEntries = [formatPriceCompact(inputPriceUSD)];
-      if (other.completion_ratio != null) {
-        baseEntries.push(
-          formatPriceCompact(inputPriceUSD * other.completion_ratio),
-        );
-      }
-      segments.push({
-        text: `${t("Standard")} · ${formatPriceList(baseEntries, true)}`,
-      });
+  // Filter out entries that already expired client-side (defense in depth) and
+  // sort by remaining time desc so the displayed badge reflects the worst case.
+  const active = entries
+    .filter((e) => (e.remaining_seconds ?? 0) > 0)
+    .sort((a, b) => (b.remaining_seconds ?? 0) - (a.remaining_seconds ?? 0))
 
-      if (hasAnyCacheTokens(other)) {
-        const cacheEntries = [
-          other.cache_ratio != null && other.cache_ratio !== 1
-            ? formatPriceCompact(inputPriceUSD * other.cache_ratio)
-            : null,
-          other.cache_creation_ratio != null && other.cache_creation_ratio !== 1
-            ? formatPriceCompact(inputPriceUSD * other.cache_creation_ratio)
-            : null,
-          other.cache_creation_ratio_1h != null &&
-          other.cache_creation_ratio_1h !== 0
-            ? formatPriceCompact(inputPriceUSD * other.cache_creation_ratio_1h)
-            : null,
-        ].filter(Boolean) as string[];
+  if (active.length === 0) return null
 
-        if (cacheEntries.length > 0) {
-          segments.push({
-            text: `${t("Cache")} ${formatPriceList(cacheEntries, false)}`,
-            muted: true,
-          });
-        }
-      }
-    } else {
-      const userGroupRatio = other.user_group_ratio;
-      const groupRatio = other.group_ratio;
-      const isUserGroup =
-        userGroupRatio != null &&
-        Number.isFinite(userGroupRatio) &&
-        userGroupRatio !== -1;
-      const effectiveRatio = isUserGroup ? userGroupRatio : groupRatio;
-      const ratioLabel = isUserGroup
-        ? t("User Exclusive Ratio")
-        : t("Group Ratio");
+  const headline = active[0]
+  const remainingSec = headline.remaining_seconds ?? 0
+  const minutes = Math.floor(remainingSec / 60)
+  const seconds = remainingSec % 60
+  const timeLabel =
+    minutes > 0
+      ? `${minutes}m${seconds.toString().padStart(2, '0')}s`
+      : `${seconds}s`
+  const badgeLabel =
+    active.length > 1 ? `${timeLabel} ×${active.length}` : timeLabel
+  const formatRemaining = (sec: number) => {
+    const m = Math.floor(sec / 60)
+    const s = sec % 60
+    return m > 0 ? `${m}m${s.toString().padStart(2, '0')}s` : `${s}s`
+  }
+  const formatUntil = (until: number | undefined) =>
+    until ? new Date(until * 1000).toLocaleString() : '-'
 
-      if (effectiveRatio != null && Number.isFinite(effectiveRatio)) {
-        segments.push({
-          text: `${ratioLabel} ${formatRatioCompact(effectiveRatio)}x`,
-        });
-      }
+  const pendingEntry = pendingClearKey
+    ? active.find((e) => e.cooldown_key === pendingClearKey) ?? null
+    : null
+
+  const handleConfirm = async () => {
+    if (!pendingClearKey || isClearing) return
+    setIsClearing(true)
+    try {
+      await clearCooldown(pendingClearKey)
+      toast.success(t('Cooldown cleared'))
+      setPendingClearKey(null)
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to clear cooldown')
+      )
+    } finally {
+      setIsClearing(false)
     }
   }
 
-  if (other.is_system_prompt_overwritten) {
-    segments.push({
-      text: t("System Prompt Override"),
-      danger: true,
-    });
-  }
-
-  if (other.forbidden_hit?.rule_name) {
-    const hit = other.forbidden_hit;
-    if (hit.hit_action === "downgraded") {
-      segments.push({
-        text: `${t("Forbidden Word Hit")}: ${hit.rule_name} (${t("Downgraded")})`,
-        muted: true,
-      });
-    } else {
-      segments.push({
-        text: `${t("Forbidden Word Hit")}: ${hit.rule_name}`,
-        danger: true,
-      });
-    }
-  }
-
-  return segments;
-}
-
-export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
-  const { t } = useTranslation();
-  const columns: ColumnDef<UsageLog>[] = [
-    {
-      accessorKey: "created_at",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("Time")} />
-      ),
-      cell: ({ row }) => {
-        const log = row.original;
-        const timestamp = row.getValue("created_at") as number;
-        const config = getLogTypeConfig(log.type);
-
-        return (
-          <div className="flex flex-col gap-0.5">
-            <span className="font-mono text-xs tabular-nums">
-              {formatTimestampToDate(timestamp)}
-            </span>
+  return (
+    <>
+      <TooltipProvider delay={100}>
+        <Tooltip>
+          <TooltipTrigger render={<span />}>
             <StatusBadge
-              label={t(config.label)}
-              variant={config.color as StatusBadgeProps["variant"]}
-              size="sm"
-              copyable={false}
-            />
-          </div>
-        );
-      },
-      filterFn: (row, _id, value) => {
-        if (!value || value.length === 0) return true;
-        return value.includes(String(row.original.type));
-      },
-      enableHiding: false,
-      meta: { label: t("Time") },
-    },
-  ];
-
-  if (isAdmin) {
-    columns.push(
-      {
-        id: "channel",
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title={t("Channel")} />
-        ),
-        cell: function ChannelCell({ row }) {
-          const { sensitiveVisible, setAffinityTarget, setAffinityDialogOpen } =
-            useUsageLogsContext();
-          const log = row.original;
-
-          if (!isDisplayableLogType(log.type)) return null;
-
-          // 违禁词等场景请求被拦在通道选择之前，channel 为 0 没有意义，显示占位符
-          if (!log.channel) {
-            return <span className="text-muted-foreground/40 text-xs">—</span>;
-          }
-
-          const other = parseLogOther(log.other);
-          const affinity = other?.admin_info?.channel_affinity;
-          const useChannel = other?.admin_info?.use_channel;
-          const channelChain =
-            useChannel && useChannel.length > 0
-              ? useChannel.join(" → ")
-              : undefined;
-          const channelDisplay = log.channel_name
-            ? `${log.channel_name} #${log.channel}`
-            : `#${log.channel}`;
-          const channelIdDisplay = `#${log.channel}`;
-          const channelName = sensitiveVisible ? log.channel_name : "••••";
-
-          return (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <div className="flex max-w-[160px] flex-col gap-0.5" />
-                  }
-                >
-                  <div className="relative inline-flex w-fit">
-                    <StatusBadge
-                      label={channelIdDisplay}
-                      autoColor={String(log.channel)}
-                      copyText={String(log.channel)}
-                      size="sm"
-                      className="font-mono"
-                    />
-                    {affinity && (
-                      <button
-                        type="button"
-                        className="absolute -top-1 -right-1 leading-none text-amber-500"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAffinityTarget({
-                            rule_name: affinity.rule_name || "",
-                            using_group:
-                              affinity.using_group ||
-                              affinity.selected_group ||
-                              "",
-                            key_hint: affinity.key_hint || "",
-                            key_fp: affinity.key_fp || "",
-                          });
-                          setAffinityDialogOpen(true);
-                        }}
-                      >
-                        <Sparkles className="size-3 fill-current" />
-                      </button>
-                    )}
-                  </div>
-                  {log.channel_name && (
-                    <span className="text-muted-foreground/70 truncate text-[11px]">
-                      {channelName}
-                    </span>
-                  )}
-                </TooltipTrigger>
-                <TooltipContent>
-                  <div className="space-y-1">
-                    <p>
-                      {sensitiveVisible ? channelDisplay : channelIdDisplay}
-                    </p>
-                    {channelChain && (
-                      <p className="text-muted-foreground text-xs">
-                        {t("Chain")}: {channelChain}
-                      </p>
-                    )}
-                    {affinity && (
-                      <div className="border-t pt-1 text-xs">
-                        <p className="font-medium">{t("Channel Affinity")}</p>
-                        <p>
-                          {t("Rule")}: {affinity.rule_name || "-"}
-                        </p>
-                        <p>
-                          {t("Group")}:{" "}
-                          {sensitiveVisible
-                            ? affinity.using_group ||
-                              affinity.selected_group ||
-                              "-"
-                            : "••••"}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          );
-        },
-        meta: { label: t("Channel"), mobileHidden: true },
-      },
-      {
-        id: "user",
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title={t("User")} />
-        ),
-        cell: function UserCell({ row }) {
-          const { sensitiveVisible, setSelectedUserId, setUserInfoDialogOpen } =
-            useUsageLogsContext();
-          const log = row.original;
-
-          if (!log.username) return null;
-
-          return (
-            <button
-              type="button"
-              className="flex items-center gap-1.5 text-left"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSelectedUserId(log.user_id);
-                setUserInfoDialogOpen(true);
+              render={<button type='button' />}
+              variant='info'
+              size='sm'
+              className='cursor-pointer'
+              onClick={(e: React.MouseEvent) => {
+                e.stopPropagation()
+                // Single entry → confirm directly. Multi entries → also default
+                // to clearing the longest one; users can click individual rows
+                // inside the tooltip for finer control.
+                setPendingClearKey(headline.cooldown_key)
               }}
             >
-              <Avatar className="ring-border/60 size-6 ring-1">
-                <AvatarFallback
-                  className={cn(
-                    "text-[11px] font-semibold",
-                    !sensitiveVisible && "bg-muted text-muted-foreground",
-                  )}
-                  style={
-                    sensitiveVisible
-                      ? getUserAvatarStyle(log.username)
-                      : undefined
-                  }
-                >
-                  {sensitiveVisible ? getUserAvatarFallback(log.username) : "•"}
-                </AvatarFallback>
-              </Avatar>
-              <span className="text-muted-foreground truncate text-sm hover:underline">
-                {sensitiveVisible ? log.username : "••••"}
-              </span>
-            </button>
-          );
-        },
-        meta: { label: t("User"), mobileHidden: true },
-      },
-    );
+              <Snowflake data-icon='inline-start' />
+              {badgeLabel}
+            </StatusBadge>
+          </TooltipTrigger>
+          <TooltipContent side='top' className='max-w-sm'>
+            <div className='space-y-2 text-xs'>
+              {active.length === 1 ? (
+                <div className='space-y-1'>
+                  <div>
+                    {t('Error category:')} {headline.error_category || '-'}
+                  </div>
+                  <div>
+                    {t('Cooldown count:')} {headline.cooldown_count}
+                  </div>
+                  <div>
+                    {t('Resumes at:')} {formatUntil(headline.cooldown_until)}
+                  </div>
+                  <div className='text-muted-foreground'>
+                    {t('Click to clear cooldown')}
+                  </div>
+                </div>
+              ) : (
+                <div className='space-y-1.5'>
+                  <div className='font-medium'>
+                    {t('Cooldown entries')} ({active.length})
+                  </div>
+                  {active.map((entry) => {
+                    const remaining = entry.remaining_seconds ?? 0
+                    const keyLabel =
+                      entry.key_index !== undefined && entry.key_index >= 0
+                        ? `#${entry.key_index}`
+                        : entry.cooldown_key
+                    return (
+                      <button
+                        key={entry.cooldown_key}
+                        type='button'
+                        className='hover:bg-muted flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left'
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPendingClearKey(entry.cooldown_key)
+                        }}
+                      >
+                        <span className='font-mono'>{keyLabel}</span>
+                        <span className='text-muted-foreground'>
+                          {entry.error_category || '-'}
+                        </span>
+                        <span>{formatRemaining(remaining)}</span>
+                      </button>
+                    )
+                  })}
+                  <div className='text-muted-foreground'>
+                    {t('Click an entry to clear that cooldown')}
+                  </div>
+                </div>
+              )}
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <ConfirmDialog
+        open={pendingClearKey !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingClearKey(null)
+        }}
+        title={t('Clear this cooldown?')}
+        desc={
+          pendingEntry?.key_index !== undefined && pendingEntry.key_index >= 0
+            ? `${t('The channel will rejoin routing immediately.')} (#${pendingEntry.key_index})`
+            : t('The channel will rejoin routing immediately.')
+        }
+        confirmText={t('Clear')}
+        isLoading={isClearing}
+        handleConfirm={handleConfirm}
+      />
+    </>
+  )
+}
+
+/**
+ * Health score dot: shows a colored dot based on rolling success rate.
+ * On wide screens also shows the score percentage; on narrow screens only
+ * the dot remains as the tooltip trigger area.
+ */
+function ChannelHealthDot({
+  score,
+  isMobile,
+}: {
+  score: ChannelHealthScore
+  isMobile: boolean
+}) {
+  const { t } = useTranslation()
+  // The provider already filters by sample_count > 0 logically, but keep a
+  // defensive guard in case backend ever returns an empty record.
+  if (!score || score.sample_count <= 0) return null
+
+  const percent = Math.round(score.score * 100)
+  let dotVariant: 'success' | 'warning' | 'danger' = 'success'
+  if (percent < 70) {
+    dotVariant = 'danger'
+  } else if (percent < 90) {
+    dotVariant = 'warning'
   }
 
-  columns.push({
-    accessorKey: "token_name",
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title={t("Token")} />
-    ),
-    cell: function TokenNameCell({ row }) {
-      const { sensitiveVisible } = useUsageLogsContext();
-      const log = row.original;
-      if (!isDisplayableLogType(log.type)) return null;
+  const successRateLabel = `${percent}%`
+  const dotClass = {
+    success: 'bg-success',
+    warning: 'bg-warning',
+    danger: 'bg-destructive',
+  }[dotVariant]
+  const textClass = {
+    success: 'text-success',
+    warning: 'text-warning',
+    danger: 'text-destructive',
+  }[dotVariant]
 
-      const tokenName = log.token_name;
-      if (!tokenName) return null;
-
-      const other = parseLogOther(log.other);
-      const displayName = sensitiveVisible ? tokenName : "••••";
-      let group = log.group;
-      if (!group) group = other?.group || "";
-
-      const metaParts: string[] = [];
-      const groupRatioText = getGroupRatioText(other);
-      if (group) {
-        metaParts.push(sensitiveVisible ? group : "••••");
-      }
-      if (groupRatioText) metaParts.push(groupRatioText);
-
-      return (
-        <div className="flex max-w-[150px] flex-col gap-0.5">
-          <StatusBadge
-            label={displayName}
-            icon={KeyRound}
-            copyText={sensitiveVisible ? tokenName : undefined}
-            size="sm"
-            showDot={false}
-            className="border-border/60 bg-muted/30 text-foreground max-w-full overflow-hidden rounded-md border px-1.5 py-0.5 font-mono"
-          />
-          {metaParts.length > 0 && (
-            <span className="text-muted-foreground/60 truncate text-[11px]">
-              {metaParts.join(" · ")}
-            </span>
-          )}
-        </div>
-      );
-    },
-    meta: { label: t("Token") },
-    size: 130,
-  });
-
-  columns.push(
-    {
-      accessorKey: "model_name",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("Model")} />
-      ),
-      cell: function ModelCell({ row }) {
-        const log = row.original;
-        if (!isDisplayableLogType(log.type)) return null;
-
-        const modelInfo = formatModelName(log);
-
-        return (
-          <div className="flex max-w-[220px] flex-col gap-0.5">
-            <ModelBadge
-              modelName={modelInfo.name}
-              actualModel={modelInfo.actualModel}
+  return (
+    <TooltipProvider delay={100}>
+      <Tooltip>
+        <TooltipTrigger render={<span />}>
+          <span
+            className='inline-flex cursor-help items-center gap-1 text-xs font-medium'
+            aria-label={t('Channel health score')}
+          >
+            <span
+              className={cn(
+                'inline-block size-1.5 shrink-0 rounded-full',
+                dotClass
+              )}
+              aria-hidden='true'
             />
-          </div>
-        );
-      },
-      meta: { label: t("Model"), mobileTitle: true },
-    },
-
-    {
-      accessorKey: "use_time",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("Timing")} />
-      ),
-      cell: ({ row }) => {
-        const log = row.original;
-        if (!isTimingLogType(log.type)) return null;
-
-        const useTime = row.getValue("use_time") as number;
-        const other = parseLogOther(log.other);
-        const frt = other?.frt;
-        const tokensPerSecond =
-          useTime > 0 && log.completion_tokens > 0
-            ? log.completion_tokens / useTime
-            : null;
-        const timeVariant = getResponseTimeColor(
-          useTime,
-          log.completion_tokens,
-        );
-        const frtVariant = frt ? getFirstResponseTimeColor(frt / 1000) : null;
-
-        const pillBg: Record<string, string> = {
-          success:
-            "border border-emerald-200/40 bg-emerald-50/35 dark:border-emerald-900/40 dark:bg-emerald-950/15",
-          warning:
-            "border border-amber-200/45 bg-amber-50/35 dark:border-amber-900/40 dark:bg-amber-950/15",
-          danger:
-            "border border-rose-200/50 bg-rose-50/35 dark:border-rose-900/40 dark:bg-rose-950/15",
-        };
-        const pillText: Record<string, string> = {
-          success: "text-emerald-700/85 dark:text-emerald-400/85",
-          warning: "text-amber-700/85 dark:text-amber-400/85",
-          danger: "text-rose-700/85 dark:text-rose-400/85",
-        };
-        const pillDot: Record<string, string> = {
-          success: "bg-emerald-500/80",
-          warning: "bg-amber-500/80",
-          danger: "bg-rose-500/80",
-        };
-
-        return (
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-xs font-medium",
-                  pillBg[timeVariant],
-                  pillText[timeVariant],
-                )}
-              >
-                <span
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    pillDot[timeVariant],
-                  )}
-                  aria-hidden="true"
-                />
-                {formatUseTime(useTime)}
+            {!isMobile && (
+              <span className={textClass}>
+                {successRateLabel}
               </span>
-              {log.is_stream &&
-                (frt != null && frt > 0 ? (
-                  <span
-                    className={cn(
-                      "inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-xs font-medium",
-                      pillBg[frtVariant!],
-                      pillText[frtVariant!],
-                    )}
-                  >
-                    {formatUseTime(frt / 1000)}
-                  </span>
-                ) : (
-                  <span className="border-border/60 text-muted-foreground/50 inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px]">
-                    N/A
-                  </span>
-                ))}
+            )}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side='top' className='max-w-xs'>
+          <div className='space-y-1 text-xs'>
+            <div>
+              {t('Success rate:')} {successRateLabel}
             </div>
-            <div className="flex items-center gap-1 text-[11px]">
-              <span className="text-muted-foreground/60">
-                {log.is_stream ? t("Stream") : t("Non-stream")}
-                {tokensPerSecond != null && (
-                  <>
-                    {" · "}
-                    <span className="font-mono tabular-nums">
-                      {Math.round(tokensPerSecond)}
-                    </span>
-                    {" t/s"}
-                  </>
+            <div>
+              {t('Success:')} {score.success_count}
+            </div>
+            {score.slow_count > 0 && (
+              <div className='text-warning'>
+                {t('Slow requests:')} {score.slow_count}
+              </div>
+            )}
+            <div>
+              {t('Failures:')} {score.fail_count}
+            </div>
+            <div>
+              {t('Total samples:')} {score.sample_count}
+            </div>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
+/**
+ * Status cell for non-tag channel rows: status badge + cooldown badge + health dot.
+ */
+function ChannelStatusCell({
+  channel,
+  status,
+}: {
+  channel: Channel
+  status: number
+}) {
+  const { t } = useTranslation()
+  const { getChannelCooldowns, getChannelHealthScore, isMobile } = useChannels()
+
+  const config =
+    CHANNEL_STATUS_CONFIG[status as keyof typeof CHANNEL_STATUS_CONFIG] ||
+    CHANNEL_STATUS_CONFIG[0]
+
+  const isMultiKey = isMultiKeyChannel(channel)
+  const keySize = channel.channel_info?.multi_key_size ?? 0
+  const disabledCount = channel.channel_info?.multi_key_status_list
+    ? Object.keys(channel.channel_info.multi_key_status_list).length
+    : 0
+  const enabledCount = Math.max(0, keySize - disabledCount)
+  const label =
+    isMultiKey && keySize > 0
+      ? `${t(config.label)} (${enabledCount}/${keySize})`
+      : t(config.label)
+
+  // O(1) lookup against the indexed data from provider.
+  const cooldownEntries = getChannelCooldowns(channel.id)
+  const healthScore = getChannelHealthScore(channel.id)
+
+  // Auto-disabled (status === 3): show reason and time tooltip on the badge itself
+  let baseBadge: React.ReactNode = (
+    <StatusBadge variant={config.variant} size='sm'>
+      {label}
+    </StatusBadge>
+  )
+
+  if (status === 3) {
+    let statusReason = ''
+    let statusTime = ''
+    try {
+      const otherInfo = channel.other_info
+        ? JSON.parse(channel.other_info)
+        : null
+      if (otherInfo) {
+        statusReason = otherInfo.status_reason || ''
+        statusTime = otherInfo.status_time
+          ? formatTimestampToDate(otherInfo.status_time)
+          : ''
+      }
+    } catch {
+      /* empty */
+    }
+
+    if (statusReason || statusTime) {
+      baseBadge = (
+        <TooltipProvider delay={100}>
+          <Tooltip>
+            <TooltipTrigger render={<span />}>
+              <StatusBadge variant={config.variant} size='sm'>
+                {label}
+              </StatusBadge>
+            </TooltipTrigger>
+            <TooltipContent side='top' className='max-w-xs'>
+              <div className='space-y-1 text-xs'>
+                {statusReason && (
+                  <div>
+                    {t('Reason:')} {statusReason}
+                  </div>
                 )}
-              </span>
-              {log.is_stream &&
-                other?.stream_status &&
-                other.stream_status.status !== "ok" && (
-                  <TooltipProvider>
+                {statusTime && (
+                  <div>
+                    {t('Time:')} {statusTime}
+                  </div>
+                )}
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )
+    }
+  }
+
+  // Health dot is only shown for enabled channels with samples
+  const showHealthDot = status === 1 && healthScore && healthScore.sample_count > 0
+  const activeCooldownEntries = (cooldownEntries ?? []).filter(
+    (entry) => (entry.remaining_seconds ?? 0) > 0
+  )
+  const showCooldownBadge = activeCooldownEntries.length > 0
+
+  if (!showHealthDot && !showCooldownBadge) {
+    return baseBadge
+  }
+
+  return (
+    <div className='flex flex-wrap items-center gap-1.5'>
+      {baseBadge}
+      {showCooldownBadge ? (
+        <ChannelCooldownBadge entries={activeCooldownEntries} />
+      ) : null}
+      {showHealthDot && healthScore ? (
+        <ChannelHealthDot score={healthScore} isMobile={isMobile} />
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * Priority cell component with inline editing
+ */
+function PriorityCell({ channel }: { channel: Channel }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const isTagRow = isTagAggregateRow(channel)
+  const priority = channel.priority
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [pendingValue, setPendingValue] = useState<number | null>(null)
+
+  // Tag row - editable with confirmation for all tag channels
+  if (isTagRow) {
+    const tag = channel.tag || ''
+    const channelCount = channel.children?.length || 0
+
+    return (
+      <>
+        <NumericSpinnerInput
+          value={priority ?? 0}
+          onChange={(value) => {
+            setPendingValue(value)
+            setConfirmOpen(true)
+          }}
+          min={-999}
+        />
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={t('Confirm Batch Update')}
+          desc={t(
+            'This will update the priority to {{value}} for all {{count}} channel(s) with tag "{{tag}}". Continue?',
+            { value: pendingValue, count: channelCount, tag }
+          )}
+          confirmText={t('Update')}
+          handleConfirm={() => {
+            if (pendingValue !== null) {
+              handleUpdateTagField(tag, 'priority', pendingValue, queryClient)
+            }
+            setConfirmOpen(false)
+          }}
+        />
+      </>
+    )
+  }
+
+  // Regular channel row - editable
+  return (
+    <NumericSpinnerInput
+      value={priority ?? 0}
+      onChange={(value) => {
+        handleUpdateChannelField(channel.id, 'priority', value, queryClient)
+      }}
+      min={-999}
+    />
+  )
+}
+
+/**
+ * Weight cell component with inline editing
+ */
+function WeightCell({ channel }: { channel: Channel }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const isTagRow = isTagAggregateRow(channel)
+  const weight = channel.weight
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [pendingValue, setPendingValue] = useState<number | null>(null)
+
+  // Tag row - editable with confirmation for all tag channels
+  if (isTagRow) {
+    const tag = channel.tag || ''
+    const channelCount = channel.children?.length || 0
+
+    return (
+      <>
+        <NumericSpinnerInput
+          value={weight ?? 0}
+          onChange={(value) => {
+            setPendingValue(value)
+            setConfirmOpen(true)
+          }}
+          min={0}
+        />
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={t('Confirm Batch Update')}
+          desc={t(
+            'This will update the weight to {{value}} for all {{count}} channel(s) with tag "{{tag}}". Continue?',
+            { value: pendingValue, count: channelCount, tag }
+          )}
+          confirmText={t('Update')}
+          handleConfirm={() => {
+            if (pendingValue !== null) {
+              handleUpdateTagField(tag, 'weight', pendingValue, queryClient)
+            }
+            setConfirmOpen(false)
+          }}
+        />
+      </>
+    )
+  }
+
+  // Regular channel row - editable
+  return (
+    <NumericSpinnerInput
+      value={weight ?? 0}
+      onChange={(value) => {
+        handleUpdateChannelField(channel.id, 'weight', value, queryClient)
+      }}
+      min={0}
+    />
+  )
+}
+
+/**
+ * Inline balance/used values longer than this switch to locale-aware compact
+ * notation (e.g. "$28万"); the precise value stays available in the tooltip.
+ */
+const MAX_INLINE_BALANCE_CHARS = 8
+const SENSITIVE_MASK = '••••'
+
+/**
+ * Balance cell component with click to update
+ */
+function BalanceCell({ channel }: { channel: Channel }) {
+  const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
+  const layout = useContext(ChannelRowActionsLayoutContext)
+  const { sensitiveVisible } = useChannels()
+  const isTagRow = isTagAggregateRow(channel)
+  const balance = channel.balance || 0
+  const usedQuota = channel.used_quota || 0
+  const [isUpdating, setIsUpdating] = useState(false)
+  const [codexUsageOpen, setCodexUsageOpen] = useState(false)
+  const [codexUsageResponse, setCodexUsageResponse] =
+    useState<CodexUsageDialogData | null>(null)
+  const currencyLabel = getCurrencyLabel()
+  const tokenSuffix = currencyLabel === 'Tokens' ? ' Tokens' : ''
+  const withSuffix = (value: string) =>
+    tokenSuffix && value !== '-' ? `${value}${tokenSuffix}` : value
+
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const balanceFormatOptions = {
+    digitsLarge: 2,
+    digitsSmall: 4,
+    abbreviate: false,
+    showSymbol: layout !== 'card',
+  } as const
+  // Precise values are kept for the tooltip; long values are shown compactly inline.
+  const usedFull = withSuffix(
+    formatQuotaWithCurrency(usedQuota, {
+      digitsLarge: 2,
+      digitsSmall: 4,
+      abbreviate: true,
+      showSymbol: layout !== 'card',
+    })
+  )
+  const remainingFull = withSuffix(
+    formatCurrencyFromUSD(balance, balanceFormatOptions)
+  )
+  const usedDisplay =
+    usedFull.length > MAX_INLINE_BALANCE_CHARS
+      ? withSuffix(
+          formatQuotaWithCurrency(usedQuota, {
+            compact: true,
+            locale,
+            showSymbol: layout !== 'card',
+          })
+        )
+      : usedFull
+  const remainingDisplay =
+    remainingFull.length > MAX_INLINE_BALANCE_CHARS
+      ? withSuffix(
+          formatCurrencyFromUSD(balance, {
+            compact: true,
+            locale,
+            showSymbol: layout !== 'card',
+          })
+        )
+      : remainingFull
+  const usedLabel = `${t('Used:')} ${usedFull}`
+  const remainingLabel = `${t('Remaining:')} ${remainingFull}`
+  const maskedUsedLabel = `${t('Used:')} ${SENSITIVE_MASK}`
+  const maskedRemainingLabel = `${t('Remaining:')} ${SENSITIVE_MASK}`
+
+  // Tag row: only show cumulative used quota
+  if (isTagRow) {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <StatusBadge variant='neutral' size='sm' className='cursor-help'>
+                {sensitiveVisible
+                  ? `${t('Used:')} ${usedDisplay}`
+                  : maskedUsedLabel}
+              </StatusBadge>
+            }
+          />
+          <TooltipContent>
+            <p>{sensitiveVisible ? usedLabel : maskedUsedLabel}</p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    )
+  }
+
+  // Regular channel row: show used and remaining with click to update
+  const variant = getBalanceVariant(balance)
+
+  const handleClickUpdate = async () => {
+    if (isUpdating) {
+      return
+    }
+
+    setIsUpdating(true)
+    if (channel.type === 57) {
+      try {
+        const res = await getCodexUsage(channel.id)
+        if (!res.success) {
+          throw new Error(res.message || t('Failed to fetch usage'))
+        }
+        setCodexUsageResponse(res)
+        setCodexUsageOpen(true)
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : t('Failed to fetch usage')
+        )
+      } finally {
+        setIsUpdating(false)
+      }
+      return
+    }
+
+    await handleUpdateChannelBalance(channel.id, queryClient)
+    setIsUpdating(false)
+  }
+  let remainingBadgeLabel = sensitiveVisible ? remainingDisplay : SENSITIVE_MASK
+  if (sensitiveVisible && isUpdating) {
+    remainingBadgeLabel = t('Updating...')
+  } else if (sensitiveVisible && channel.type === 57) {
+    remainingBadgeLabel = t('Account Info')
+  }
+  let remainingTooltipLabel = remainingLabel
+  if (!sensitiveVisible) {
+    remainingTooltipLabel = maskedRemainingLabel
+  } else if (channel.type === 57) {
+    remainingTooltipLabel = t('Click to view Codex usage')
+  }
+  let remainingBadgeVariant: StatusBadgeProps['variant'] = variant
+  if (channel.type === 57) {
+    remainingBadgeVariant = 'info'
+  } else if (isUpdating) {
+    remainingBadgeVariant = 'neutral'
+  }
+
+  return (
+    <TooltipProvider>
+      <div
+        className={
+          layout === 'card'
+            ? 'flex flex-wrap items-center gap-1'
+            : 'flex items-center gap-1'
+        }
+      >
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <StatusBadge variant='neutral' size='sm' className='cursor-help'>
+                {sensitiveVisible ? usedDisplay : SENSITIVE_MASK}
+              </StatusBadge>
+            }
+          />
+          <TooltipContent>
+            <p>{sensitiveVisible ? usedLabel : maskedUsedLabel}</p>
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <StatusBadge
+                variant={remainingBadgeVariant}
+                size='sm'
+                render={<button type='button' />}
+                className='cursor-pointer'
+                onClick={handleClickUpdate}
+              >
+                {remainingBadgeLabel}
+              </StatusBadge>
+            }
+          />
+          <TooltipContent>
+            <p>{remainingTooltipLabel}</p>
+            {channel.type !== 57 && <p>{t('Click to update balance')}</p>}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+
+      <CodexUsageDialog
+        open={codexUsageOpen}
+        onOpenChange={setCodexUsageOpen}
+        channelName={channel.name}
+        channelId={channel.id}
+        channelDisplayName={sensitiveVisible ? undefined : SENSITIVE_MASK}
+        channelDisplayId={sensitiveVisible ? undefined : SENSITIVE_MASK}
+        response={codexUsageResponse}
+        onRefresh={async () => {
+          if (isUpdating) {
+            return
+          }
+          setIsUpdating(true)
+          try {
+            const res = await getCodexUsage(channel.id)
+            if (!res.success) {
+              throw new Error(res.message || t('Failed to fetch usage'))
+            }
+            setCodexUsageResponse(res)
+          } catch (error) {
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : t('Failed to fetch usage')
+            )
+          } finally {
+            setIsUpdating(false)
+          }
+        }}
+        isRefreshing={isUpdating}
+      />
+    </TooltipProvider>
+  )
+}
+
+/**
+ * Generate channels columns configuration
+ */
+export function useChannelsColumns(
+  options: {
+    enableSelection?: boolean
+  } = {}
+): ColumnDef<Channel>[] {
+  const { t, i18n } = useTranslation()
+  const { sensitiveVisible } = useChannels()
+  const enableSelection = options.enableSelection ?? true
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  // The column definitions only depend on the translation function, the active
+  // locale, and sensitive-data visibility. Memoizing keeps the array (and every
+  // cell renderer reference) stable across unrelated re-renders, so react-table
+  // does not invalidate the whole row model on each parent render.
+  return useMemo<ColumnDef<Channel>[]>(
+    () => [
+      // Checkbox column
+      ...(enableSelection
+        ? [
+            {
+              id: 'select',
+              header: ({ table }) => (
+                <Checkbox
+                  checked={table.getIsAllPageRowsSelected()}
+                  indeterminate={table.getIsSomePageRowsSelected()}
+                  onCheckedChange={(value) =>
+                    table.toggleAllPageRowsSelected(!!value)
+                  }
+                  aria-label={t('Select all')}
+                />
+              ),
+              cell: ({ row }) => {
+                const isTagRow = isTagAggregateRow(row.original)
+
+                // Don't show checkbox for tag rows
+                if (isTagRow) {
+                  return null
+                }
+
+                return (
+                  <Checkbox
+                    checked={row.getIsSelected()}
+                    onCheckedChange={(value) => row.toggleSelected(!!value)}
+                    aria-label={t('Select row')}
+                  />
+                )
+              },
+              enableSorting: false,
+              enableHiding: false,
+              enableResizing: false,
+              size: 40,
+            } satisfies ColumnDef<Channel>,
+          ]
+        : []),
+
+      // ID column
+      {
+        accessorKey: 'id',
+        header: t('ID'),
+        meta: {
+          cardRole: 'primary',
+          cardOrder: 20,
+          contentMode: 'full',
+        },
+        cell: ({ row }) => {
+          const id = row.getValue('id') as number
+          return <TableId value={sensitiveVisible ? id : SENSITIVE_MASK} />
+        },
+        size: 80,
+      },
+      // Name column
+      {
+        accessorKey: 'name',
+        header: t('Name'),
+        meta: {
+          cardRole: 'title',
+          cardSpan: 2,
+          contentMode: 'wrap',
+        },
+        cell: ({ row }) => {
+          const isTagRow = isTagAggregateRow(row.original)
+          const name = row.getValue('name') as string
+          const channel = row.original
+
+          // Tag row with expand/collapse
+          if (isTagRow) {
+            const tag = (row.original as TagRow).tag || name
+            const childrenCount = (row.original as TagRow).children?.length || 0
+
+            return (
+              <div className='flex items-center gap-2'>
+                <Button
+                  variant='ghost'
+                  size='icon-sm'
+                  onClick={row.getToggleExpandedHandler()}
+                >
+                  {row.getIsExpanded() ? (
+                    <ChevronDown className='h-4 w-4' />
+                  ) : (
+                    <ChevronRight className='h-4 w-4' />
+                  )}
+                </Button>
+                <div className='flex items-center gap-1.5'>
+                  <span className='font-semibold'>Tag：{tag}</span>
+                  <StatusBadge variant='neutral' size='sm'>
+                    {`${childrenCount} channels`}
+                  </StatusBadge>
+                </div>
+              </div>
+            )
+          }
+
+          // Regular channel row
+          const settings = parseChannelSettings(channel.setting)
+          const isPassThrough = settings.pass_through_body_enabled === true
+          const hasParamOverride = Boolean(channel.param_override?.trim())
+
+          return (
+            <div className='flex max-w-full min-w-0 items-center gap-2'>
+              <div className='flex max-w-full min-w-0 flex-col gap-1'>
+                <div className='flex max-w-full min-w-0 items-center gap-1.5'>
+                  <TruncatedText
+                    text={sensitiveVisible ? name : SENSITIVE_MASK}
+                    className='font-medium'
+                    maxWidth='max-w-full'
+                  />
+                  {isPassThrough && (
+                    <TooltipProvider delay={100}>
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <AlertTriangle className='text-warning h-3.5 w-3.5 flex-shrink-0' />
+                          }
+                        />
+                        <TooltipContent side='top'>
+                          {t(
+                            'Request body pass-through is enabled. The request body will be sent directly to the upstream without any conversion.'
+                          )}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+                  {hasParamOverride && (
+                    <TooltipProvider delay={100}>
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <SlidersHorizontal className='text-info h-3.5 w-3.5 flex-shrink-0' />
+                          }
+                        />
+                        <TooltipContent side='top'>
+                          {t('Override request parameters')}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+                  <UpstreamUpdateTags channel={channel} />
+                </div>
+                {channel.remark && (
+                  <TooltipProvider delay={200}>
                     <Tooltip>
                       <TooltipTrigger
-                        render={<CircleAlert className="size-3 text-red-500" />}
-                      ></TooltipTrigger>
-                      <TooltipContent>
-                        <div className="space-y-0.5 text-xs">
-                          <p>
-                            {t("Stream Status")}: {t("Error")}
-                          </p>
-                          <p>{other.stream_status.end_reason || "unknown"}</p>
-                          {(other.stream_status.error_count ?? 0) > 0 && (
-                            <p>
-                              {t("Soft Errors")}:{" "}
-                              {other.stream_status.error_count}
-                            </p>
-                          )}
-                        </div>
+                        render={
+                          <span className='text-muted-foreground text-xs' />
+                        }
+                      >
+                        {truncateText(channel.remark, 40)}
+                      </TooltipTrigger>
+                      <TooltipContent side='bottom' className='max-w-xs'>
+                        {channel.remark}
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 )}
-            </div>
-          </div>
-        );
-      },
-      meta: { label: t("Timing"), mobileHidden: true },
-    },
-
-    {
-      accessorKey: "prompt_tokens",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Tokens" />
-      ),
-      cell: ({ row }) => {
-        const log = row.original;
-        if (!isDisplayableLogType(log.type)) return null;
-
-        const other = parseLogOther(log.other);
-
-        const promptTokens = log.prompt_tokens || 0;
-        const completionTokens = log.completion_tokens || 0;
-        if (promptTokens === 0 && completionTokens === 0) {
-          return <span className="text-muted-foreground text-xs">-</span>;
-        }
-
-        const cacheReadTokens = other?.cache_tokens || 0;
-        const cacheWrite5m = other?.cache_creation_tokens_5m || 0;
-        const cacheWrite1h = other?.cache_creation_tokens_1h || 0;
-        const hasSplitCache = cacheWrite5m > 0 || cacheWrite1h > 0;
-        const cacheWriteTokens = hasSplitCache
-          ? cacheWrite5m + cacheWrite1h
-          : other?.cache_creation_tokens || 0;
-
-        return (
-          <div className="flex flex-col gap-0.5">
-            <span className="font-mono text-xs font-medium tabular-nums">
-              {promptTokens.toLocaleString()} /{" "}
-              {completionTokens.toLocaleString()}
-            </span>
-            {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
-              <div className="flex items-center gap-1 text-[11px]">
-                {cacheReadTokens > 0 && (
-                  <span className="text-muted-foreground/60">
-                    {t("Cache")}↓ {cacheReadTokens.toLocaleString()}
-                  </span>
-                )}
-                {cacheWriteTokens > 0 && (
-                  <span className="text-muted-foreground/60">
-                    ↑ {cacheWriteTokens.toLocaleString()}
-                  </span>
-                )}
               </div>
-            )}
-          </div>
-        );
+            </div>
+          )
+        },
+        size: 260,
+        minSize: 200,
       },
-      meta: { label: "Tokens", mobileHidden: true },
-    },
 
-    {
-      accessorKey: "quota",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t("Cost")} />
-      ),
-      cell: ({ row }) => {
-        const log = row.original;
-        if (!isDisplayableLogType(log.type)) return null;
+      // Type column
+      {
+        accessorKey: 'type',
+        header: t('Type'),
+        meta: {
+          cardRole: 'primary',
+          cardOrder: 10,
+          cardSpan: 2,
+          contentMode: 'wrap',
+        },
+        cell: ({ row }) => {
+          const isTagRow = isTagAggregateRow(row.original)
 
-        const quota = row.getValue("quota") as number;
-        const other = parseLogOther(log.other);
-        const isSubscription = other?.billing_source === "subscription";
+          if (isTagRow) {
+            return (
+              <StatusBadge variant='neutral' size='sm'>
+                {t('Tag Aggregate')}
+              </StatusBadge>
+            )
+          }
 
-        if (isSubscription) {
+          const type = row.getValue('type') as number
+          const typeNameKey = getChannelTypeLabel(type)
+          const typeName = t(typeNameKey)
+          const iconName = getChannelTypeIcon(type)
+          const channel = row.original as Channel
+          const isMultiKey = isMultiKeyChannel(channel)
+          const multiKeyMode = channel.channel_info?.multi_key_mode ?? 'random'
+          const MultiKeyModeIcon =
+            multiKeyMode === 'random' ? Shuffle : ListOrdered
+          const multiKeyTooltip =
+            multiKeyMode === 'random'
+              ? t('Multi-key: Random rotation')
+              : t('Multi-key: Polling rotation')
+
+          const ionetMeta = parseIonetMeta(channel.other_info)
+          const isIonet = ionetMeta?.source === 'ionet'
+          const deploymentId =
+            typeof ionetMeta?.deployment_id === 'string'
+              ? ionetMeta?.deployment_id
+              : undefined
+
+          return (
+            <div className='flex max-w-full min-w-0 items-center gap-2 overflow-hidden'>
+              {isMultiKey && (
+                <TooltipProvider delay={100}>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span className='border-border bg-muted text-primary inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border' />
+                      }
+                    >
+                      <MultiKeyModeIcon className='h-3 w-3' />
+                    </TooltipTrigger>
+                    <TooltipContent side='top'>
+                      {multiKeyTooltip}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+              <TooltipProvider delay={300}>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <div className='max-w-full min-w-0 overflow-hidden' />
+                    }
+                  >
+                    <ProviderBadge
+                      iconKey={`${iconName}.Color`}
+                      label={typeName}
+                      className='max-w-full min-w-0 overflow-hidden'
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent side='top'>{typeName}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              {isIonet && (
+                <TooltipProvider delay={100}>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <StatusBadge
+                          variant='neutral'
+                          size='sm'
+                          render={<button type='button' />}
+                          className='cursor-pointer'
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (!deploymentId) {
+                              return
+                            }
+                            const targetUrl = `/models/deployments?dFilter=${encodeURIComponent(String(deploymentId))}`
+                            window.open(targetUrl, '_blank', 'noopener')
+                          }}
+                        />
+                      }
+                    >
+                      IO.NET
+                    </TooltipTrigger>
+                    <TooltipContent side='top'>
+                      <div className='max-w-xs space-y-1'>
+                        <div className='text-xs'>
+                          {t('From IO.NET deployment')}
+                        </div>
+                        {deploymentId && (
+                          <div className='text-muted-foreground font-mono text-xs'>
+                            {t('Deployment ID')}: {deploymentId}
+                          </div>
+                        )}
+                        <div className='text-muted-foreground text-xs'>
+                          {t('Click to open deployment')}
+                        </div>
+                      </div>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+            </div>
+          )
+        },
+        filterFn: (row, id, value) => {
+          if (!value || value.length === 0 || value.includes('all')) {
+            return true
+          }
+          return value.includes(String(row.getValue(id)))
+        },
+        size: 220,
+        enableSorting: false,
+      },
+
+      // Status column
+      {
+        accessorKey: 'status',
+        header: t('Status'),
+        meta: { cardRole: 'badge', contentMode: 'wrap' },
+        cell: ({ row }) => {
+          const isTagRow = isTagAggregateRow(row.original)
+          const status = row.getValue('status') as number
+          const channel = row.original as Channel
+
+          // Tag row: show aggregated status
+          if (isTagRow) {
+            const childrenCount = (row.original as TagRow).children?.length || 0
+            const hasEnabled = status === 1
+
+            if (hasEnabled) {
+              return (
+                <StatusBadge variant='success' size='sm'>
+                  {`Active (${childrenCount})`}
+                </StatusBadge>
+              )
+            } else {
+              return (
+                <StatusBadge variant='neutral' size='sm'>
+                  {`Inactive (${childrenCount})`}
+                </StatusBadge>
+              )
+            }
+          }
+
+          // Regular channel row
+          return <ChannelStatusCell channel={channel} status={status} />
+        },
+        filterFn: (row, id, value) => {
+          if (!value || value.length === 0 || value.includes('all')) {
+            return true
+          }
+          const status = row.getValue(id) as number
+          if (value.includes('enabled')) {
+            return status === 1
+          }
+          if (value.includes('disabled')) {
+            return status !== 1
+          }
+          return false
+        },
+        size: 120,
+        enableSorting: false,
+      },
+
+      // Models column
+      {
+        accessorKey: 'models',
+        header: t('Models'),
+        meta: {
+          cardRole: 'primary',
+          cardOrder: 40,
+          cardSpan: 2,
+          contentMode: 'summary',
+        },
+        cell: ({ row }) => {
+          const models = row.getValue('models') as string
+          const modelArray = parseModelsList(models)
+          return (
+            <BadgeListCell
+              items={modelArray.map((model) => (
+                <StatusBadge
+                  key={model}
+                  variant='neutral'
+                  size='sm'
+                  title={model}
+                >
+                  {model}
+                </StatusBadge>
+              ))}
+            />
+          )
+        },
+        size: 200,
+        enableSorting: false,
+      },
+
+      // Group column
+      {
+        accessorKey: 'group',
+        header: t('Groups'),
+        meta: {
+          cardRole: 'secondary',
+          cardOrder: 10,
+          cardSpan: 2,
+          contentMode: 'summary',
+        },
+        cell: ({ row }) => {
+          const group = row.getValue('group') as string
+          const groupArray = parseGroupsList(group)
+          return (
+            <BadgeListCell
+              items={groupArray.map((g) => (
+                <GroupBadge
+                  key={g}
+                  group={g}
+                  label={sensitiveVisible ? undefined : SENSITIVE_MASK}
+                  size='sm'
+                  title={sensitiveVisible ? g : undefined}
+                />
+              ))}
+            />
+          )
+        },
+        filterFn: (row, id, value) => {
+          if (!value || value.length === 0 || value.includes('all')) {
+            return true
+          }
+          const group = row.getValue(id) as string
+          const groupArray = parseGroupsList(group)
+          return groupArray.some((g) => value.includes(g))
+        },
+        size: 150,
+        enableSorting: false,
+      },
+
+      // Tag column
+      {
+        accessorKey: 'tag',
+        header: t('Tag'),
+        meta: {
+          cardRole: 'secondary',
+          cardOrder: 20,
+          cardSpan: 2,
+          contentMode: 'wrap',
+        },
+        cell: ({ row }) => {
+          const tag = row.getValue('tag') as string | null
+          if (!tag) {
+            return <span className='text-muted-foreground text-xs'>-</span>
+          }
+
+          return (
+            <StatusBadge variant='neutral' size='sm' title={tag}>
+              {tag}
+            </StatusBadge>
+          )
+        },
+        size: 120,
+        enableSorting: false,
+      },
+
+      // Priority column
+      {
+        accessorKey: 'priority',
+        header: t('Priority'),
+        meta: {
+          cardRole: 'secondary',
+          cardOrder: 30,
+          contentMode: 'full',
+        },
+        cell: ({ row }) => <PriorityCell channel={row.original} />,
+        size: 100,
+      },
+
+      // Weight column
+      {
+        accessorKey: 'weight',
+        header: t('Weight'),
+        meta: {
+          cardRole: 'secondary',
+          cardOrder: 40,
+          contentMode: 'full',
+        },
+        cell: ({ row }) => <WeightCell channel={row.original} />,
+        size: 90,
+        enableSorting: false,
+      },
+
+      // Balance column (Used/Remaining)
+      {
+        accessorKey: 'balance',
+        header: t('Used / Remaining'),
+        meta: {
+          cardRole: 'primary',
+          cardOrder: 30,
+          cardSpan: 2,
+          contentMode: 'full',
+        },
+        cell: ({ row }) => <BalanceCell channel={row.original} />,
+        size: 180,
+      },
+
+      // Response Time column
+      {
+        accessorKey: 'response_time',
+        header: t('Response'),
+        meta: {
+          cardRole: 'primary',
+          cardOrder: 50,
+          contentMode: 'full',
+        },
+        cell: ({ row }) => {
+          const responseTime = row.getValue('response_time') as number
+          const config = getResponseTimeConfig(responseTime)
+
+          return (
+            <StatusBadge variant={config.variant} size='sm'>
+              {formatResponseTime(responseTime, t)}
+            </StatusBadge>
+          )
+        },
+        size: 110,
+      },
+
+      // Test Time column
+      {
+        accessorKey: 'test_time',
+        header: t('Last Tested'),
+        meta: {
+          cardRole: 'primary',
+          cardOrder: 60,
+          contentMode: 'full',
+        },
+        cell: ({ row }) => {
+          const testTime = row.getValue('test_time') as number
+
+          // For invalid timestamps, show "Never" badge
+          if (!testTime || testTime === 0) {
+            return <span className='text-muted-foreground text-xs'>-</span>
+          }
+
+          const timeText = formatRelativeTime(testTime, locale)
+          const fullDate = formatTimestampToDate(testTime)
+
+          // For valid timestamps, show tooltip with full date
           return (
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" />
+                    <StatusBadge
+                      variant='neutral'
+                      size='sm'
+                      className='cursor-pointer'
+                    >
+                      {timeText}
+                    </StatusBadge>
                   }
-                >
-                  <span
-                    className="size-1.5 rounded-full bg-emerald-500"
-                    aria-hidden="true"
-                  />
-                  {t("Subscription")}
-                </TooltipTrigger>
-                <TooltipContent>
-                  <span>
-                    {t("Deducted by subscription")}: {formatLogQuota(quota)}
-                  </span>
+                />
+                <TooltipContent side='top'>
+                  <p className='font-mono text-sm'>{fullDate}</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
-          );
-        }
-
-        const quotaStr = formatLogQuota(quota);
-
-        return (
-          <div className="flex flex-col gap-0.5">
-            <span className="border-border/80 bg-muted/60 inline-flex w-fit items-center rounded-md border px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums">
-              {quotaStr}
-            </span>
-          </div>
-        );
+          )
+        },
+        size: 120,
+        enableSorting: false,
       },
-      meta: { label: t("Cost") },
-    },
 
-    {
-      accessorKey: "content",
-      header: t("Details"),
-      cell: function DetailsCell({ row }) {
-        const [dialogOpen, setDialogOpen] = useState(false);
-        const log = row.original;
-        const other = parseLogOther(log.other);
+      // Actions column
+      {
+        id: 'actions',
+        header: () => t('Actions'),
+        cell: ({ row }) => {
+          // Check if this is a tag row (has children)
+          const isTagRow = isTagAggregateRow(row.original)
 
-        const segments = buildDetailSegments(log, other, t);
-        const primary = segments[0];
-        const hasMore = segments.length > 1;
+          if (isTagRow) {
+            return (
+              <DataTableTagRowActions
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                row={row as any}
+              />
+            )
+          }
 
-        return (
-          <>
-            <button
-              type="button"
-              className="group flex max-w-[200px] items-center gap-1 text-left text-xs"
-              onClick={() => setDialogOpen(true)}
-              title={t("Click to view full details")}
-            >
-              {primary ? (
-                <span
-                  className={cn(
-                    "truncate leading-snug group-hover:underline",
-                    primary.muted
-                      ? "text-muted-foreground/60"
-                      : primary.danger
-                        ? "text-red-600 dark:text-red-400"
-                        : "text-foreground",
-                  )}
-                >
-                  {primary.text}
-                  {hasMore && (
-                    <span
-                      className={cn(
-                        "ml-0.5",
-                        segments.some((segment) => segment.danger)
-                          ? "text-red-600 dark:text-red-400"
-                          : "text-muted-foreground/40",
-                      )}
-                    >
-                      +{segments.length - 1}
-                    </span>
-                  )}
-                </span>
-              ) : log.content ? (
-                <span className="text-muted-foreground truncate group-hover:underline">
-                  {log.content}
-                </span>
-              ) : (
-                <span className="text-muted-foreground/40">—</span>
-              )}
-            </button>
-            <DetailsDialog
-              log={log}
-              isAdmin={isAdmin}
-              open={dialogOpen}
-              onOpenChange={setDialogOpen}
-            />
-          </>
-        );
+          return <DataTableRowActions row={row} />
+        },
+        enableSorting: false,
+        enableHiding: false,
+        meta: { pinned: 'right' as const },
       },
-      meta: { label: t("Details") },
-      size: 180,
-      maxSize: 200,
-    },
-  );
-
-  return columns;
+    ],
+    [enableSelection, t, locale, sensitiveVisible]
+  )
 }
