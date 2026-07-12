@@ -126,18 +126,6 @@ function stableStringify(obj) {
   return text + '\n'
 }
 
-function countLeafKeys(obj) {
-  if (Array.isArray(obj)) return obj.length
-  if (!isPlainObject(obj)) return 0
-  let count = 0
-  for (const k of Object.keys(obj)) {
-    const v = obj[k]
-    if (isPlainObject(v) || Array.isArray(v)) count += countLeafKeys(v)
-    else count += 1
-  }
-  return count
-}
-
 function reorderLikeBase(
   base,
   target,
@@ -229,8 +217,9 @@ function isLikelyUntranslated({ locale, baseValue, value }) {
   if (locale === 'ru') return true
 
   // For fr/vi: still useful but noisier; keep it conservative.
-  if (locale === 'fr' || locale === 'vi')
+  if (locale === 'fr' || locale === 'vi') {
     return /\b(the|and|or|to|with|please)\b/i.test(s)
+  }
 
   return false
 }
@@ -242,7 +231,9 @@ async function main() {
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b))
 
-  // Auto-pick base locale as the one with the most leaf keys under translation (most "rich").
+  // English is the canonical key set. Choosing the largest locale can make a
+  // locale with private additions overwrite every other language during sync.
+  const baseLocale = FALLBACK_COMPARE_LOCALE
   const parsedByLocale = {}
   for (const filename of localeFiles) {
     const locale = filename.replace(/\.json$/i, '')
@@ -250,17 +241,9 @@ async function main() {
     parsedByLocale[locale] = JSON.parse(raw)
   }
 
-  const baseLocale = Object.keys(parsedByLocale)
-    .map((locale) => {
-      const json = parsedByLocale[locale]
-      const trans = json?.translation ?? {}
-      return { locale, score: countLeafKeys(trans) }
-    })
-    .sort(
-      (a, b) => b.score - a.score || a.locale.localeCompare(b.locale)
-    )[0]?.locale
-
-  if (!baseLocale) throw new Error('No locale files found.')
+  if (!parsedByLocale[baseLocale]) {
+    throw new Error(`Canonical locale ${baseLocale}.json was not found.`)
+  }
 
   const baseFile = `${baseLocale}.json`
   const baseJson = parsedByLocale[baseLocale]
