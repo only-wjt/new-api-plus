@@ -1,14 +1,36 @@
-import * as z from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, Eye, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { type FieldPath, type UseFormReturn } from 'react-hook-form'
-import { type Resolver } from 'react-hook-form'
+import type { FieldPath, Resolver, UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { api } from '@/lib/api'
-import { Button } from '@/components/ui/button'
+import * as z from 'zod'
+
+import { Button } from '@/components/design-system/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/design-system/dialog'
+import { Input } from '@/components/design-system/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/design-system/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/design-system/table'
 import {
   Card,
   CardContent,
@@ -16,13 +38,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import {
   Empty,
   EmptyDescription,
@@ -37,23 +52,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { api } from '@/lib/api'
+
 import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
 import { useUpdateOption } from '../hooks/use-update-option'
@@ -137,30 +138,41 @@ async function getSurpriseDayEvents() {
 }
 
 async function createSurpriseDayEvent(eventDate: string) {
-  const res = await api.post<ApiResponse<null>>('/api/surprise_day/admin/event', {
-    event_date: eventDate,
-  })
+  const res = await api.post<ApiResponse<null>>(
+    '/api/surprise_day/admin/event',
+    {
+      event_date: eventDate,
+    }
+  )
   return res.data
 }
 
 async function settleSurpriseDayEvent(id: number) {
-  const res = await api.post<ApiResponse<null>>(`/api/surprise_day/admin/settle/${id}`)
+  const res = await api.post<ApiResponse<null>>(
+    `/api/surprise_day/admin/settle/${id}`
+  )
   return res.data
 }
 
 async function cancelSurpriseDayEvent(id: number) {
-  const res = await api.delete<ApiResponse<null>>(`/api/surprise_day/admin/event/${id}`)
+  const res = await api.delete<ApiResponse<null>>(
+    `/api/surprise_day/admin/event/${id}`
+  )
   return res.data
 }
 
 async function resetSurpriseDayEvent(id: number) {
-  const res = await api.post<ApiResponse<null>>(`/api/surprise_day/admin/reset/${id}`)
+  const res = await api.post<ApiResponse<null>>(
+    `/api/surprise_day/admin/reset/${id}`
+  )
   return res.data
 }
 
 function serializeValue(value: unknown): string {
   if (typeof value === 'boolean') return String(value)
-  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '0'
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '0'
+  }
   if (typeof value === 'string') return value
   return String(value ?? '')
 }
@@ -199,7 +211,9 @@ function NumberField(props: {
               max={props.max}
               disabled={props.disabled}
               value={field.value as number | string}
-              onChange={(event) => field.onChange(Number(event.target.value || 0))}
+              onChange={(event) =>
+                field.onChange(Number(event.target.value || 0))
+              }
             />
           </FormControl>
           <FormMessage />
@@ -261,7 +275,9 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
 
   const { form, handleSubmit, handleReset, isDirty, isSubmitting } =
     useSettingsForm<SurpriseDayFormValues>({
-      resolver: zodResolver(surpriseDaySchema) as Resolver<SurpriseDayFormValues>,
+      resolver: zodResolver(
+        surpriseDaySchema
+      ) as Resolver<SurpriseDayFormValues>,
       defaultValues: props.defaultValues as unknown as SurpriseDayFormValues,
       onSubmit: async (_data, changedFields) => {
         for (const [key, value] of Object.entries(changedFields)) {
@@ -319,7 +335,9 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
   return (
     <SettingsSection
       title={t('Surprise day')}
-      description={t('Configure surprise day rewards and manage activity settlement.')}
+      description={t(
+        'Configure surprise day rewards and manage activity settlement.'
+      )}
     >
       <div className='space-y-6'>
         <Form {...form}>
@@ -328,7 +346,9 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
               <CardHeader>
                 <CardTitle>{t('Activity settings')}</CardTitle>
                 <CardDescription>
-                  {t('Random weekly surprise day rewards users by consumption ranking and lucky draw.')}
+                  {t(
+                    'Random weekly surprise day rewards users by consumption ranking and lucky draw.'
+                  )}
                 </CardDescription>
               </CardHeader>
               <CardContent className='space-y-4'>
@@ -338,10 +358,15 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
                   render={({ field }) => (
                     <FormItem className='flex flex-row items-center justify-between rounded-lg border p-4'>
                       <div className='space-y-0.5'>
-                        <FormLabel className='text-base'>{t('Enable surprise day')}</FormLabel>
+                        <FormLabel className='text-base'>
+                          {t('Enable surprise day')}
+                        </FormLabel>
                       </div>
                       <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
                       </FormControl>
                     </FormItem>
                   )}
@@ -364,8 +389,12 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value='all'>{t('Visible to all users')}</SelectItem>
-                            <SelectItem value='admin'>{t('Admins only')}</SelectItem>
+                            <SelectItem value='all'>
+                              {t('Visible to all users')}
+                            </SelectItem>
+                            <SelectItem value='admin'>
+                              {t('Admins only')}
+                            </SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />
@@ -393,21 +422,75 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
             <Card>
               <CardHeader>
                 <CardTitle>{t('Reward rules')}</CardTitle>
-                <CardDescription>{t('Configure ranking refund ratios and lucky draw rewards.')}</CardDescription>
+                <CardDescription>
+                  {t('Configure ranking refund ratios and lucky draw rewards.')}
+                </CardDescription>
               </CardHeader>
               <CardContent className='grid gap-4 md:grid-cols-3'>
-                <NumberField form={form} name='surprise_day_setting.top1_refund_percent' label={t('Top 1 refund percent')} min={0} max={100} disabled={!enabled} />
-                <NumberField form={form} name='surprise_day_setting.top2_refund_percent' label={t('Top 2 refund percent')} min={0} max={100} disabled={!enabled} />
-                <NumberField form={form} name='surprise_day_setting.top3_refund_percent' label={t('Top 3 refund percent')} min={0} max={100} disabled={!enabled} />
-                <NumberField form={form} name='surprise_day_setting.lucky_draw_count' label={t('Lucky draw count')} min={0} disabled={!enabled} />
-                <NumberField form={form} name='surprise_day_setting.lucky_draw_quota' label={t('Lucky draw quota')} min={0} disabled={!enabled} />
-                <NumberField form={form} name='surprise_day_setting.settlement_hour' label={t('Settlement hour')} min={0} max={23} disabled={!enabled} />
-                <NumberField form={form} name='surprise_day_setting.settlement_minute' label={t('Settlement minute')} min={0} max={59} disabled={!enabled} />
+                <NumberField
+                  form={form}
+                  name='surprise_day_setting.top1_refund_percent'
+                  label={t('Top 1 refund percent')}
+                  min={0}
+                  max={100}
+                  disabled={!enabled}
+                />
+                <NumberField
+                  form={form}
+                  name='surprise_day_setting.top2_refund_percent'
+                  label={t('Top 2 refund percent')}
+                  min={0}
+                  max={100}
+                  disabled={!enabled}
+                />
+                <NumberField
+                  form={form}
+                  name='surprise_day_setting.top3_refund_percent'
+                  label={t('Top 3 refund percent')}
+                  min={0}
+                  max={100}
+                  disabled={!enabled}
+                />
+                <NumberField
+                  form={form}
+                  name='surprise_day_setting.lucky_draw_count'
+                  label={t('Lucky draw count')}
+                  min={0}
+                  disabled={!enabled}
+                />
+                <NumberField
+                  form={form}
+                  name='surprise_day_setting.lucky_draw_quota'
+                  label={t('Lucky draw quota')}
+                  min={0}
+                  disabled={!enabled}
+                />
+                <NumberField
+                  form={form}
+                  name='surprise_day_setting.settlement_hour'
+                  label={t('Settlement hour')}
+                  min={0}
+                  max={23}
+                  disabled={!enabled}
+                />
+                <NumberField
+                  form={form}
+                  name='surprise_day_setting.settlement_minute'
+                  label={t('Settlement minute')}
+                  min={0}
+                  max={59}
+                  disabled={!enabled}
+                />
               </CardContent>
             </Card>
 
             <div className='flex justify-end gap-2'>
-              <Button type='button' variant='outline' onClick={handleReset} disabled={!isDirty}>
+              <Button
+                type='button'
+                variant='outline'
+                onClick={handleReset}
+                disabled={!isDirty}
+              >
                 {t('Reset')}
               </Button>
               <Button type='submit' disabled={!isDirty || isSubmitting}>
@@ -420,7 +503,9 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
         <Card>
           <CardHeader>
             <CardTitle>{t('Event management')}</CardTitle>
-            <CardDescription>{t('Create, settle, cancel and reset surprise day events.')}</CardDescription>
+            <CardDescription>
+              {t('Create, settle, cancel and reset surprise day events.')}
+            </CardDescription>
           </CardHeader>
           <CardContent className='space-y-4'>
             <div className='flex flex-wrap items-center gap-2'>
@@ -486,8 +571,9 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
                                 size='sm'
                                 disabled={cancelMutation.isPending}
                                 onClick={() =>
-                                  confirmAction(t('Confirm cancel this event?'), () =>
-                                    cancelMutation.mutate(event.id)
+                                  confirmAction(
+                                    t('Confirm cancel this event?'),
+                                    () => cancelMutation.mutate(event.id)
                                   )
                                 }
                               >
@@ -516,8 +602,9 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
                                 size='sm'
                                 disabled={resetMutation.isPending}
                                 onClick={() =>
-                                  confirmAction(t('Confirm reset this event?'), () =>
-                                    resetMutation.mutate(event.id)
+                                  confirmAction(
+                                    t('Confirm reset this event?'),
+                                    () => resetMutation.mutate(event.id)
                                   )
                                 }
                               >
@@ -534,7 +621,12 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
               </TableBody>
             </Table>
             {!eventsQuery.isLoading && (eventsQuery.data || []).length === 0 ? (
-              <EmptyState title={t('No events')} description={t('Create an event to start surprise day settlement.')} />
+              <EmptyState
+                title={t('No events')}
+                description={t(
+                  'Create an event to start surprise day settlement.'
+                )}
+              />
             ) : null}
           </CardContent>
         </Card>
@@ -544,7 +636,9 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
         <DialogContent className='max-w-3xl'>
           <DialogHeader>
             <DialogTitle>{t('Winners')}</DialogTitle>
-            <DialogDescription>{t('Reward details for the selected event.')}</DialogDescription>
+            <DialogDescription>
+              {t('Reward details for the selected event.')}
+            </DialogDescription>
           </DialogHeader>
           <Table>
             <TableHeader>
@@ -556,11 +650,23 @@ export function SurpriseDaySection(props: SurpriseDaySectionProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {winners.map((winner, index) => (
-                <TableRow key={`${winner.user_id || 'user'}-${index}`}>
-                  <TableCell>{winner.username || winner.user_id || '-'}</TableCell>
+              {winners.map((winner) => (
+                <TableRow
+                  key={
+                    winner.id ??
+                    `${winner.user_id ?? 'user'}-${winner.rank ?? 'unranked'}-${winner.reason ?? ''}`
+                  }
+                >
+                  <TableCell>
+                    {winner.username || winner.user_id || '-'}
+                  </TableCell>
                   <TableCell>{winner.rank || '-'}</TableCell>
-                  <TableCell>{winner.reward_quota || winner.refund_quota || winner.quota || 0}</TableCell>
+                  <TableCell>
+                    {winner.reward_quota ||
+                      winner.refund_quota ||
+                      winner.quota ||
+                      0}
+                  </TableCell>
                   <TableCell>{winner.reason || '-'}</TableCell>
                 </TableRow>
               ))}

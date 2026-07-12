@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { ColumnDef } from '@tanstack/react-table'
 import { useTranslation } from 'react-i18next'
 
-import { BadgeCell } from '@/components/data-table'
+import { BadgeCell, DataTableColumnHeader } from '@/components/data-table'
 import { GroupBadge } from '@/components/group-badge'
 import { LongText } from '@/components/long-text'
 import { StatusBadge } from '@/components/status-badge'
@@ -303,21 +303,9 @@ export function useUsersColumns(): ColumnDef<User>[] {
       cell: ({ row }) => {
         const value = (row.original.max_concurrent || 0) as number
         if (value >= 1) {
-          return (
-            <StatusBadge
-              label={String(value)}
-              variant='info'
-              copyable={false}
-            />
-          )
+          return <StatusBadge variant='info'>{value}</StatusBadge>
         }
-        return (
-          <StatusBadge
-            label={t('Default')}
-            variant='neutral'
-            copyable={false}
-          />
-        )
+        return <StatusBadge variant='neutral'>{t('Default')}</StatusBadge>
       },
       enableSorting: false,
       meta: { label: t('Concurrency'), mobileHidden: true },
@@ -331,11 +319,9 @@ export function useUsersColumns(): ColumnDef<User>[] {
       cell: ({ row }) => {
         const isPaid = !!row.original.is_paid
         return (
-          <StatusBadge
-            label={isPaid ? t('Yes') : t('No')}
-            variant={isPaid ? 'success' : 'neutral'}
-            copyable={false}
-          />
+          <StatusBadge variant={isPaid ? 'success' : 'neutral'}>
+            {isPaid ? t('Yes') : t('No')}
+          </StatusBadge>
         )
       },
       enableSorting: false,

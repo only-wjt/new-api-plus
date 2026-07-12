@@ -16,26 +16,28 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { SystemBehaviorSection } from "../general/system-behavior-section";
-import { ChannelReliabilitySettingsSection } from "../integrations/channel-reliability-settings-section";
-import { EmailSettingsSection } from "../integrations/email-settings-section";
-import { MonitoringSettingsSection } from "../integrations/monitoring-settings-section";
-import { WorkerSettingsSection } from "../integrations/worker-settings-section";
-import { LogSettingsSection } from "../maintenance/log-settings-section";
-import { PerformanceSection } from "../maintenance/performance-section";
-import { UpdateCheckerSection } from "../maintenance/update-checker-section";
-import type { OperationsSettings } from "../types";
-import { createSectionRegistry } from "../utils/section-registry";
-import { ConcurrencySection } from "./concurrency-section";
-import { RegionBlockSection } from "./region-block-section";
-import { SurpriseDaySection } from "./surprise-day-section";
-import { TimeDynamicRatioSection } from "./time-dynamic-ratio-section";
-import { TrajectorySection } from "./trajectory-section";
+import { SystemBehaviorSection } from '../general/system-behavior-section'
+import { ChannelReliabilitySettingsSection } from '../integrations/channel-reliability-settings-section'
+import { EmailSettingsSection } from '../integrations/email-settings-section'
+import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
+import { WorkerSettingsSection } from '../integrations/worker-settings-section'
+import { LogSettingsSection } from '../maintenance/log-settings-section'
+import { PerformanceSection } from '../maintenance/performance-section'
+import { UpdateCheckerSection } from '../maintenance/update-checker-section'
+import type { OperationsSettings } from '../types'
+import { createSectionRegistry } from '../utils/section-registry'
+import { ConcurrencySection } from './concurrency-section'
+import { DEFAULT_MONITOR_ALERT_VALUES } from './monitor-alert-defaults'
+import { MonitorAlertSection } from './monitor-alert-section'
+import { RegionBlockSection } from './region-block-section'
+import { SurpriseDaySection } from './surprise-day-section'
+import { TimeDynamicRatioSection } from './time-dynamic-ratio-section'
+import { TrajectorySection } from './trajectory-section'
 
 const OPERATIONS_SECTIONS = [
   {
-    id: "behavior",
-    titleKey: "System Behavior",
+    id: 'behavior',
+    titleKey: 'System Behavior',
     build: (settings: OperationsSettings) => (
       <SystemBehaviorSection
         defaultValues={{
@@ -47,42 +49,60 @@ const OPERATIONS_SECTIONS = [
     ),
   },
   {
-    id: "alerts",
-    titleKey: "Monitoring & Alerts",
+    id: 'alerts',
+    titleKey: 'Monitoring & Alerts',
     build: (settings: OperationsSettings) => (
       <MonitoringSettingsSection
         defaultValues={{
           QuotaRemindThreshold: settings.QuotaRemindThreshold,
-          "perf_metrics_setting.enabled":
-            settings["perf_metrics_setting.enabled"] ?? true,
-          "perf_metrics_setting.flush_interval":
-            settings["perf_metrics_setting.flush_interval"] ?? 5,
-          "perf_metrics_setting.bucket_time":
-            settings["perf_metrics_setting.bucket_time"] ?? "hour",
-          "perf_metrics_setting.retention_days":
-            settings["perf_metrics_setting.retention_days"] ?? 0,
+          'perf_metrics_setting.enabled':
+            settings['perf_metrics_setting.enabled'] ?? true,
+          'perf_metrics_setting.flush_interval':
+            settings['perf_metrics_setting.flush_interval'] ?? 5,
+          'perf_metrics_setting.bucket_time':
+            settings['perf_metrics_setting.bucket_time'] ?? 'hour',
+          'perf_metrics_setting.retention_days':
+            settings['perf_metrics_setting.retention_days'] ?? 0,
         }}
       />
     ),
   },
   {
-    id: "concurrency",
-    titleKey: "User concurrency limits",
+    id: 'monitor-alert',
+    titleKey: 'Monitor alerts',
+    build: (settings: OperationsSettings) => (
+      <MonitorAlertSection
+        defaultValues={
+          Object.fromEntries(
+            Object.entries(DEFAULT_MONITOR_ALERT_VALUES).map(
+              ([key, fallback]) => [
+                key,
+                settings[key as keyof OperationsSettings] ?? fallback,
+              ]
+            )
+          ) as typeof DEFAULT_MONITOR_ALERT_VALUES
+        }
+      />
+    ),
+  },
+  {
+    id: 'concurrency',
+    titleKey: 'User concurrency limits',
     build: () => <ConcurrencySection />,
   },
   {
-    id: "time-dynamic-ratio",
-    titleKey: "Time dynamic ratio",
+    id: 'time-dynamic-ratio',
+    titleKey: 'Time dynamic ratio',
     build: () => <TimeDynamicRatioSection />,
   },
   {
-    id: "region-block",
-    titleKey: "Region access restriction",
+    id: 'region-block',
+    titleKey: 'Region access restriction',
     build: () => <RegionBlockSection />,
   },
   {
-    id: "channel-health-cooldown",
-    titleKey: "Channel health & cooldown",
+    id: 'channel-health-cooldown',
+    titleKey: 'Channel health & cooldown',
     build: (settings: OperationsSettings) => (
       <ChannelReliabilitySettingsSection
         defaultValues={{
@@ -93,48 +113,46 @@ const OPERATIONS_SECTIONS = [
     ),
   },
   {
-    id: "surprise-day",
-    titleKey: "Surprise day",
+    id: 'surprise-day',
+    titleKey: 'Surprise day',
     build: (settings: OperationsSettings) => (
       <SurpriseDaySection
         defaultValues={{
-          "surprise_day_setting.enabled":
-            settings["surprise_day_setting.enabled"],
-          "surprise_day_setting.visibility":
-            settings["surprise_day_setting.visibility"],
-          "surprise_day_setting.top1_refund_percent":
-            settings["surprise_day_setting.top1_refund_percent"],
-          "surprise_day_setting.top2_refund_percent":
-            settings["surprise_day_setting.top2_refund_percent"],
-          "surprise_day_setting.top3_refund_percent":
-            settings["surprise_day_setting.top3_refund_percent"],
-          "surprise_day_setting.lucky_draw_count":
-            settings["surprise_day_setting.lucky_draw_count"],
-          "surprise_day_setting.lucky_draw_quota":
-            settings["surprise_day_setting.lucky_draw_quota"],
-          "surprise_day_setting.settlement_hour":
-            settings["surprise_day_setting.settlement_hour"],
-          "surprise_day_setting.settlement_minute":
-            settings["surprise_day_setting.settlement_minute"],
-          "surprise_day_setting.timezone":
-            settings["surprise_day_setting.timezone"],
-          "surprise_day_setting.exclude_user_ids":
-            settings["surprise_day_setting.exclude_user_ids"],
+          'surprise_day_setting.enabled':
+            settings['surprise_day_setting.enabled'],
+          'surprise_day_setting.visibility':
+            settings['surprise_day_setting.visibility'],
+          'surprise_day_setting.top1_refund_percent':
+            settings['surprise_day_setting.top1_refund_percent'],
+          'surprise_day_setting.top2_refund_percent':
+            settings['surprise_day_setting.top2_refund_percent'],
+          'surprise_day_setting.top3_refund_percent':
+            settings['surprise_day_setting.top3_refund_percent'],
+          'surprise_day_setting.lucky_draw_count':
+            settings['surprise_day_setting.lucky_draw_count'],
+          'surprise_day_setting.lucky_draw_quota':
+            settings['surprise_day_setting.lucky_draw_quota'],
+          'surprise_day_setting.settlement_hour':
+            settings['surprise_day_setting.settlement_hour'],
+          'surprise_day_setting.settlement_minute':
+            settings['surprise_day_setting.settlement_minute'],
+          'surprise_day_setting.timezone':
+            settings['surprise_day_setting.timezone'],
+          'surprise_day_setting.exclude_user_ids':
+            settings['surprise_day_setting.exclude_user_ids'],
         }}
       />
     ),
   },
   {
-    id: "trajectory",
-    titleKey: "Trajectory Collection",
+    id: 'trajectory',
+    titleKey: 'Trajectory Collection',
     build: (settings: OperationsSettings) => (
       <TrajectorySection
         defaultValues={{
-          trajectory_collection_enabled:
-            settings.trajectory_collection_enabled,
+          trajectory_collection_enabled: settings.trajectory_collection_enabled,
           trajectory_admin_only: settings.trajectory_admin_only,
-          trajectory_collect_all_models:
-            settings.trajectory_collect_all_models,
+          trajectory_collect_all_models: settings.trajectory_collect_all_models,
           trajectory_allowed_models: settings.trajectory_allowed_models,
           trajectory_allowed_efforts: settings.trajectory_allowed_efforts,
           trajectory_auto_pack_enabled: settings.trajectory_auto_pack_enabled,
@@ -144,8 +162,8 @@ const OPERATIONS_SECTIONS = [
     ),
   },
   {
-    id: "email",
-    titleKey: "SMTP Email",
+    id: 'email',
+    titleKey: 'SMTP Email',
     build: (settings: OperationsSettings) => (
       <EmailSettingsSection
         defaultValues={{
@@ -163,8 +181,8 @@ const OPERATIONS_SECTIONS = [
     ),
   },
   {
-    id: "worker",
-    titleKey: "Worker Proxy",
+    id: 'worker',
+    titleKey: 'Worker Proxy',
     build: (settings: OperationsSettings) => (
       <WorkerSettingsSection
         defaultValues={{
@@ -177,8 +195,8 @@ const OPERATIONS_SECTIONS = [
     ),
   },
   {
-    id: "logs",
-    titleKey: "Log Maintenance",
+    id: 'logs',
+    titleKey: 'Log Maintenance',
     build: (settings: OperationsSettings) => (
       <LogSettingsSection
         defaultEnabled={Boolean(settings.LogConsumeEnabled)}
@@ -186,38 +204,38 @@ const OPERATIONS_SECTIONS = [
     ),
   },
   {
-    id: "performance",
-    titleKey: "Performance",
+    id: 'performance',
+    titleKey: 'Performance',
     build: (settings: OperationsSettings) => (
       <PerformanceSection
         defaultValues={{
-          "performance_setting.disk_cache_enabled":
-            settings["performance_setting.disk_cache_enabled"] ?? false,
-          "performance_setting.disk_cache_threshold_mb":
-            settings["performance_setting.disk_cache_threshold_mb"] ?? 10,
-          "performance_setting.disk_cache_max_size_mb":
-            settings["performance_setting.disk_cache_max_size_mb"] ?? 1024,
-          "performance_setting.disk_cache_path":
-            settings["performance_setting.disk_cache_path"] ?? "",
-          "performance_setting.monitor_enabled":
-            settings["performance_setting.monitor_enabled"] ?? false,
-          "performance_setting.monitor_cpu_threshold":
-            settings["performance_setting.monitor_cpu_threshold"] ?? 90,
-          "performance_setting.monitor_memory_threshold":
-            settings["performance_setting.monitor_memory_threshold"] ?? 90,
-          "performance_setting.monitor_disk_threshold":
-            settings["performance_setting.monitor_disk_threshold"] ?? 95,
+          'performance_setting.disk_cache_enabled':
+            settings['performance_setting.disk_cache_enabled'] ?? false,
+          'performance_setting.disk_cache_threshold_mb':
+            settings['performance_setting.disk_cache_threshold_mb'] ?? 10,
+          'performance_setting.disk_cache_max_size_mb':
+            settings['performance_setting.disk_cache_max_size_mb'] ?? 1024,
+          'performance_setting.disk_cache_path':
+            settings['performance_setting.disk_cache_path'] ?? '',
+          'performance_setting.monitor_enabled':
+            settings['performance_setting.monitor_enabled'] ?? false,
+          'performance_setting.monitor_cpu_threshold':
+            settings['performance_setting.monitor_cpu_threshold'] ?? 90,
+          'performance_setting.monitor_memory_threshold':
+            settings['performance_setting.monitor_memory_threshold'] ?? 90,
+          'performance_setting.monitor_disk_threshold':
+            settings['performance_setting.monitor_disk_threshold'] ?? 95,
         }}
       />
     ),
   },
   {
-    id: "update-checker",
-    titleKey: "System maintenance",
+    id: 'update-checker',
+    titleKey: 'System maintenance',
     build: (
       _settings: OperationsSettings,
       currentVersion?: string | null,
-      startTime?: number | null,
+      startTime?: number | null
     ) => (
       <UpdateCheckerSection
         currentVersion={currentVersion}
@@ -225,9 +243,9 @@ const OPERATIONS_SECTIONS = [
       />
     ),
   },
-] as const;
+] as const
 
-export type OperationsSectionId = (typeof OPERATIONS_SECTIONS)[number]["id"];
+export type OperationsSectionId = (typeof OPERATIONS_SECTIONS)[number]['id']
 
 const operationsRegistry = createSectionRegistry<
   OperationsSectionId,
@@ -235,14 +253,14 @@ const operationsRegistry = createSectionRegistry<
   [string | null | undefined, number | null | undefined]
 >({
   sections: OPERATIONS_SECTIONS,
-  defaultSection: "behavior",
-  basePath: "/system-settings/operations",
-  urlStyle: "path",
-});
+  defaultSection: 'behavior',
+  basePath: '/system-settings/operations',
+  urlStyle: 'path',
+})
 
-export const OPERATIONS_SECTION_IDS = operationsRegistry.sectionIds;
-export const OPERATIONS_DEFAULT_SECTION = operationsRegistry.defaultSection;
+export const OPERATIONS_SECTION_IDS = operationsRegistry.sectionIds
+export const OPERATIONS_DEFAULT_SECTION = operationsRegistry.defaultSection
 export const getOperationsSectionNavItems =
-  operationsRegistry.getSectionNavItems;
-export const getOperationsSectionContent = operationsRegistry.getSectionContent;
-export const getOperationsSectionMeta = operationsRegistry.getSectionMeta;
+  operationsRegistry.getSectionNavItems
+export const getOperationsSectionContent = operationsRegistry.getSectionContent
+export const getOperationsSectionMeta = operationsRegistry.getSectionMeta

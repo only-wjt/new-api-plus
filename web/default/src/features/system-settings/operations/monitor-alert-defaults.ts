@@ -1,0 +1,59 @@
+export type FlatMonitorAlertValues = {
+  'monitor_alert_setting.enabled': boolean
+  'monitor_alert_setting.serverchan_send_key': string
+  'monitor_alert_setting.site_name': string
+  'monitor_alert_setting.check_interval_minutes': number
+  'monitor_alert_setting.alert_cooldown_minutes': number
+  'monitor_alert_setting.timezone': string
+  'monitor_alert_setting.cpu_alert_enabled': boolean
+  'monitor_alert_setting.cpu_alert_threshold': number
+  'monitor_alert_setting.memory_alert_enabled': boolean
+  'monitor_alert_setting.memory_alert_threshold': number
+  'monitor_alert_setting.disk_alert_enabled': boolean
+  'monitor_alert_setting.disk_alert_threshold': number
+  'monitor_alert_setting.channel_mass_fail_enabled': boolean
+  'monitor_alert_setting.channel_mass_fail_count': number
+  'monitor_alert_setting.all_channel_down_enabled': boolean
+  'monitor_alert_setting.error_rate_alert_enabled': boolean
+  'monitor_alert_setting.error_rate_threshold': number
+  'monitor_alert_setting.error_rate_min_samples': number
+  'monitor_alert_setting.slow_request_alert_enabled': boolean
+  'monitor_alert_setting.slow_request_threshold_sec': number
+  'monitor_alert_setting.slow_stream_ttfb_threshold_sec': number
+  'monitor_alert_setting.slow_request_min_count': number
+  'monitor_alert_setting.daily_report_enabled': boolean
+  'monitor_alert_setting.daily_report_hour': number
+  'monitor_alert_setting.balance_alert_enabled': boolean
+  'monitor_alert_setting.low_balance_threshold': number
+  'monitor_alert_setting.quota_exhausted_alert_enabled': boolean
+}
+
+export const DEFAULT_MONITOR_ALERT_VALUES: FlatMonitorAlertValues = {
+  'monitor_alert_setting.enabled': false,
+  'monitor_alert_setting.serverchan_send_key': '',
+  'monitor_alert_setting.site_name': '',
+  'monitor_alert_setting.check_interval_minutes': 5,
+  'monitor_alert_setting.alert_cooldown_minutes': 30,
+  'monitor_alert_setting.timezone': 'Asia/Shanghai',
+  'monitor_alert_setting.cpu_alert_enabled': true,
+  'monitor_alert_setting.cpu_alert_threshold': 90,
+  'monitor_alert_setting.memory_alert_enabled': true,
+  'monitor_alert_setting.memory_alert_threshold': 85,
+  'monitor_alert_setting.disk_alert_enabled': true,
+  'monitor_alert_setting.disk_alert_threshold': 90,
+  'monitor_alert_setting.channel_mass_fail_enabled': true,
+  'monitor_alert_setting.channel_mass_fail_count': 3,
+  'monitor_alert_setting.all_channel_down_enabled': true,
+  'monitor_alert_setting.error_rate_alert_enabled': true,
+  'monitor_alert_setting.error_rate_threshold': 30,
+  'monitor_alert_setting.error_rate_min_samples': 10,
+  'monitor_alert_setting.slow_request_alert_enabled': true,
+  'monitor_alert_setting.slow_request_threshold_sec': 60,
+  'monitor_alert_setting.slow_stream_ttfb_threshold_sec': 10,
+  'monitor_alert_setting.slow_request_min_count': 5,
+  'monitor_alert_setting.daily_report_enabled': false,
+  'monitor_alert_setting.daily_report_hour': 8,
+  'monitor_alert_setting.balance_alert_enabled': true,
+  'monitor_alert_setting.low_balance_threshold': 5,
+  'monitor_alert_setting.quota_exhausted_alert_enabled': true,
+}

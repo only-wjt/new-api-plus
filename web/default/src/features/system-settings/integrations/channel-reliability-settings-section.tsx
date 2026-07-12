@@ -1,3 +1,7 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,11 +21,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import * as z from 'zod'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+
+import { Button } from '@/components/design-system/button'
+import { Input } from '@/components/design-system/input'
 import {
   Form,
   FormControl,
@@ -31,8 +33,8 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 
@@ -85,8 +87,7 @@ function parseHealthConfig(raw: string | undefined | null): HealthFormValues {
       return {
         enabled: Boolean(parsed.enabled),
         window_minutes:
-          typeof parsed.window_minutes === 'number' &&
-          parsed.window_minutes > 0
+          typeof parsed.window_minutes === 'number' && parsed.window_minutes > 0
             ? parsed.window_minutes
             : DEFAULT_HEALTH_CONFIG.window_minutes,
         min_confidence_sample:
@@ -356,7 +357,8 @@ const COOLDOWN_NUMBER_FIELDS: Array<{
   {
     name: 'slow_cooldown_sec',
     labelKey: 'Slow request cooldown (seconds)',
-    descriptionKey: 'Cooldown duration when a request exceeds the slow threshold',
+    descriptionKey:
+      'Cooldown duration when a request exceeds the slow threshold',
     min: 1,
   },
   {
@@ -455,9 +457,7 @@ function ChannelCooldownSettingsCard({ rawValue }: { rawValue: string }) {
                             ? field.value
                             : ''
                         }
-                        onChange={(e) =>
-                          field.onChange(e.target.valueAsNumber)
-                        }
+                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
                         name={field.name}
                         onBlur={field.onBlur}
                         ref={field.ref}
