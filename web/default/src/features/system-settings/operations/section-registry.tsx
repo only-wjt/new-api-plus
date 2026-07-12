@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { SystemBehaviorSection } from "../general/system-behavior-section";
+import { ChannelReliabilitySettingsSection } from "../integrations/channel-reliability-settings-section";
 import { EmailSettingsSection } from "../integrations/email-settings-section";
 import { MonitoringSettingsSection } from "../integrations/monitoring-settings-section";
 import { WorkerSettingsSection } from "../integrations/worker-settings-section";
@@ -25,6 +26,11 @@ import { PerformanceSection } from "../maintenance/performance-section";
 import { UpdateCheckerSection } from "../maintenance/update-checker-section";
 import type { OperationsSettings } from "../types";
 import { createSectionRegistry } from "../utils/section-registry";
+import { ConcurrencySection } from "./concurrency-section";
+import { RegionBlockSection } from "./region-block-section";
+import { SurpriseDaySection } from "./surprise-day-section";
+import { TimeDynamicRatioSection } from "./time-dynamic-ratio-section";
+import { TrajectorySection } from "./trajectory-section";
 
 const OPERATIONS_SECTIONS = [
   {
@@ -55,6 +61,84 @@ const OPERATIONS_SECTIONS = [
             settings["perf_metrics_setting.bucket_time"] ?? "hour",
           "perf_metrics_setting.retention_days":
             settings["perf_metrics_setting.retention_days"] ?? 0,
+        }}
+      />
+    ),
+  },
+  {
+    id: "concurrency",
+    titleKey: "User concurrency limits",
+    build: () => <ConcurrencySection />,
+  },
+  {
+    id: "time-dynamic-ratio",
+    titleKey: "Time dynamic ratio",
+    build: () => <TimeDynamicRatioSection />,
+  },
+  {
+    id: "region-block",
+    titleKey: "Region access restriction",
+    build: () => <RegionBlockSection />,
+  },
+  {
+    id: "channel-health-cooldown",
+    titleKey: "Channel health & cooldown",
+    build: (settings: OperationsSettings) => (
+      <ChannelReliabilitySettingsSection
+        defaultValues={{
+          HealthConfig: settings.HealthConfig,
+          CooldownConfig: settings.CooldownConfig,
+        }}
+      />
+    ),
+  },
+  {
+    id: "surprise-day",
+    titleKey: "Surprise day",
+    build: (settings: OperationsSettings) => (
+      <SurpriseDaySection
+        defaultValues={{
+          "surprise_day_setting.enabled":
+            settings["surprise_day_setting.enabled"],
+          "surprise_day_setting.visibility":
+            settings["surprise_day_setting.visibility"],
+          "surprise_day_setting.top1_refund_percent":
+            settings["surprise_day_setting.top1_refund_percent"],
+          "surprise_day_setting.top2_refund_percent":
+            settings["surprise_day_setting.top2_refund_percent"],
+          "surprise_day_setting.top3_refund_percent":
+            settings["surprise_day_setting.top3_refund_percent"],
+          "surprise_day_setting.lucky_draw_count":
+            settings["surprise_day_setting.lucky_draw_count"],
+          "surprise_day_setting.lucky_draw_quota":
+            settings["surprise_day_setting.lucky_draw_quota"],
+          "surprise_day_setting.settlement_hour":
+            settings["surprise_day_setting.settlement_hour"],
+          "surprise_day_setting.settlement_minute":
+            settings["surprise_day_setting.settlement_minute"],
+          "surprise_day_setting.timezone":
+            settings["surprise_day_setting.timezone"],
+          "surprise_day_setting.exclude_user_ids":
+            settings["surprise_day_setting.exclude_user_ids"],
+        }}
+      />
+    ),
+  },
+  {
+    id: "trajectory",
+    titleKey: "Trajectory Collection",
+    build: (settings: OperationsSettings) => (
+      <TrajectorySection
+        defaultValues={{
+          trajectory_collection_enabled:
+            settings.trajectory_collection_enabled,
+          trajectory_admin_only: settings.trajectory_admin_only,
+          trajectory_collect_all_models:
+            settings.trajectory_collect_all_models,
+          trajectory_allowed_models: settings.trajectory_allowed_models,
+          trajectory_allowed_efforts: settings.trajectory_allowed_efforts,
+          trajectory_auto_pack_enabled: settings.trajectory_auto_pack_enabled,
+          trajectory_inject_enabled: settings.trajectory_inject_enabled,
         }}
       />
     ),

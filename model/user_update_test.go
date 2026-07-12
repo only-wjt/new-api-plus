@@ -62,6 +62,43 @@ func TestUserUpdateDoesNotOverwriteAccountingFields(t *testing.T) {
 	assert.Equal(t, 4, got.RequestCount)
 }
 
+func TestEditWithTxUpdatesConcurrencyAndPaidStatusIncludingZeroValues(t *testing.T) {
+	setupUserUpdateTestState(t)
+
+	user := User{
+		Id:            3,
+		Username:      "concurrency-user",
+		Password:      "password",
+		DisplayName:   "before",
+		Status:        common.UserStatusEnabled,
+		MaxConcurrent: 0,
+		IsPaid:        false,
+	}
+	require.NoError(t, DB.Create(&user).Error)
+
+	user.DisplayName = "paid"
+	user.MaxConcurrent = 20
+	user.IsPaid = true
+	require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
+		return user.EditWithTx(tx, false)
+	}))
+
+	var got User
+	require.NoError(t, DB.First(&got, user.Id).Error)
+	assert.Equal(t, 20, got.MaxConcurrent)
+	assert.True(t, got.IsPaid)
+
+	got.MaxConcurrent = 0
+	got.IsPaid = false
+	require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
+		return got.EditWithTx(tx, false)
+	}))
+
+	require.NoError(t, DB.First(&got, user.Id).Error)
+	assert.Zero(t, got.MaxConcurrent)
+	assert.False(t, got.IsPaid)
+}
+
 func TestUpdateUserSettingOnlyUpdatesSetting(t *testing.T) {
 	setupUserUpdateTestState(t)
 

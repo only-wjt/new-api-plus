@@ -8,7 +8,7 @@ import (
 type ConcurrencySetting struct {
 	Enabled     bool `json:"enabled"`      // 全局开关
 	FreeDefault int  `json:"free_default"` // 未付费用户默认并发数（默认 1）
-	PaidDefault int  `json:"paid_default"` // 付费用户默认并发数（默认 5）
+	PaidDefault int  `json:"paid_default"` // 付费用户保底并发数（默认 10）
 }
 
 var concurrencySetting ConcurrencySetting
@@ -17,7 +17,7 @@ func init() {
 	concurrencySetting = ConcurrencySetting{
 		Enabled:     false,
 		FreeDefault: 1,
-		PaidDefault: 5,
+		PaidDefault: 10,
 	}
 	config.GlobalConfig.Register("concurrency_setting", &concurrencySetting)
 }

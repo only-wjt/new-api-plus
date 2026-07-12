@@ -21,15 +21,8 @@ import { RefreshCw, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { SectionPageLayout } from '@/components/layout'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle,
-} from '@/components/ui/empty'
-import { Progress } from '@/components/ui/progress'
+import { StatusBadge, type StatusVariant } from '@/components/status-badge'
+import { Button } from '@/components/design-system/button'
 import {
   Table,
   TableBody,
@@ -37,7 +30,14 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@/components/design-system/table'
+import { Card } from '@/components/ui/card'
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty'
+import { Progress } from '@/components/ui/progress'
 import {
   type ChannelCooldownEntry,
   type ChannelHealthScore,
@@ -70,9 +70,9 @@ function formatScore(score?: number): number {
   return raw <= 1 ? Math.round(raw * 100) : Math.round(raw)
 }
 
-function scoreVariant(score: number): 'default' | 'secondary' | 'destructive' {
-  if (score >= 90) return 'default'
-  if (score >= 70) return 'secondary'
+function scoreVariant(score: number): StatusVariant {
+  if (score >= 90) return 'success'
+  if (score >= 70) return 'warning'
   return 'destructive'
 }
 
@@ -129,29 +129,71 @@ export function ChannelHealthPage() {
   const cooldownItems: ChannelCooldownEntry[] = cooldownQuery.data ?? []
   const healthItems: Array<[string, ChannelHealthScore]> =
     healthQuery.data ?? []
+  let cooldownState: React.ReactNode = null
+  let healthState: React.ReactNode = null
+
+  if (cooldownQuery.isError) {
+    cooldownState = (
+      <div className='text-destructive p-6 text-center text-sm' role='alert'>
+        {t('Failed to load data. Please try again.')}
+      </div>
+    )
+  } else if (cooldownQuery.isLoading) {
+    cooldownState = (
+      <div className='text-muted-foreground p-6 text-center text-sm' role='status'>
+        {t('Loading...')}
+      </div>
+    )
+  } else if (cooldownItems.length === 0) {
+    cooldownState = (
+      <div className='p-6'>
+        <EmptyState title={t('No cooldown entries')} />
+      </div>
+    )
+  }
+
+  if (healthQuery.isError) {
+    healthState = (
+      <div className='text-destructive p-6 text-center text-sm' role='alert'>
+        {t('Failed to load data. Please try again.')}
+      </div>
+    )
+  } else if (healthQuery.isLoading) {
+    healthState = (
+      <div className='text-muted-foreground p-6 text-center text-sm' role='status'>
+        {t('Loading...')}
+      </div>
+    )
+  } else if (healthItems.length === 0) {
+    healthState = (
+      <div className='p-6'>
+        <EmptyState title={t('No health records')} />
+      </div>
+    )
+  }
 
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>
         {t('Cooldown and health')}
       </SectionPageLayout.Title>
-      <SectionPageLayout.Description>
-        {t(
-          'Manage channel cooldown entries and inspect channel health scores.'
-        )}
-      </SectionPageLayout.Description>
       <SectionPageLayout.Actions>
-        <Button type='button' variant='outline' onClick={refreshAll}>
-          <RefreshCw className='me-2 size-4' />
+        <Button
+          type='button'
+          variant='outline'
+          disabled={cooldownQuery.isFetching || healthQuery.isFetching}
+          onClick={refreshAll}
+        >
+          <RefreshCw aria-hidden='true' className='me-2 size-4' />
           {t('Refresh')}
         </Button>
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
         <div className='space-y-4'>
           <Card className='p-4'>
-            <div className='mb-3 flex items-center justify-between gap-2'>
+            <div className='mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
               <div>
-                <h3 className='font-semibold'>{t('Channel cooldowns')}</h3>
+                <h2 className='text-base font-semibold'>{t('Channel cooldowns')}</h2>
                 <p className='text-muted-foreground text-sm'>
                   {t('Channels temporarily skipped by cooldown strategy.')}
                 </p>
@@ -165,7 +207,7 @@ export function ChannelHealthPage() {
                 }
                 onClick={() => clearAllMutation.mutate()}
               >
-                <Trash2 className='me-2 size-4' />
+                <Trash2 aria-hidden='true' className='me-2 size-4' />
                 {t('Clear all')}
               </Button>
             </div>
@@ -207,16 +249,12 @@ export function ChannelHealthPage() {
                 ))}
               </TableBody>
             </Table>
-            {!cooldownQuery.isLoading && cooldownItems.length === 0 ? (
-              <div className='p-6'>
-                <EmptyState title={t('No cooldown entries')} />
-              </div>
-            ) : null}
+            {cooldownState}
           </Card>
 
           <Card className='p-4'>
             <div className='mb-3'>
-              <h3 className='font-semibold'>{t('Channel health scores')}</h3>
+              <h2 className='text-base font-semibold'>{t('Channel health scores')}</h2>
               <p className='text-muted-foreground text-sm'>
                 {t(
                   'Health scorer state for channel routing and cooldown decisions.'
@@ -243,7 +281,9 @@ export function ChannelHealthPage() {
                       <TableCell>
                         <div className='flex min-w-32 items-center gap-2'>
                           <Progress value={health} className='w-20' />
-                          <Badge variant={scoreVariant(health)}>{health}</Badge>
+                          <StatusBadge variant={scoreVariant(health)}>
+                            {health}
+                          </StatusBadge>
                         </div>
                       </TableCell>
                       <TableCell>{score.success_count ?? 0}</TableCell>
@@ -255,11 +295,7 @@ export function ChannelHealthPage() {
                 })}
               </TableBody>
             </Table>
-            {!healthQuery.isLoading && healthItems.length === 0 ? (
-              <div className='p-6'>
-                <EmptyState title={t('No health records')} />
-              </div>
-            ) : null}
+            {healthState}
           </Card>
         </div>
       </SectionPageLayout.Content>

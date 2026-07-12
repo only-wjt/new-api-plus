@@ -17,7 +17,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useStatus } from "@/hooks/use-status";
-import { api } from "@/lib/api";
 
 import { SettingsPage } from "../components/settings-page";
 import type { OperationsSettings } from "../types";
@@ -26,98 +25,6 @@ import {
   getOperationsSectionContent,
   getOperationsSectionMeta,
 } from "./section-registry.tsx";
-
-export type ConcurrencySettingsData = {
-  enabled: boolean;
-  free_default: number;
-  paid_default: number;
-};
-
-export type TimeDynamicRatioRule = {
-  id: string;
-  name: string;
-  enabled: boolean;
-  priority: number;
-  start_time: string;
-  end_time: string;
-  weekdays: number[];
-  groups: string[];
-  models: string[];
-  multiplier: number;
-};
-
-export type TimeDynamicRatioSettingsData = {
-  enabled: boolean;
-  rules: TimeDynamicRatioRule[];
-};
-
-export async function getConcurrencySettings() {
-  const res = await api.get<{
-    success: boolean;
-    message: string;
-    data: ConcurrencySettingsData;
-  }>("/api/concurrency/setting");
-  return res.data;
-}
-
-export async function updateConcurrencySettings(data: ConcurrencySettingsData) {
-  const res = await api.put<{ success: boolean; message: string }>(
-    "/api/concurrency/setting",
-    data,
-  );
-  return res.data;
-}
-
-export async function getTimeDynamicRatioSettings() {
-  const res = await api.get<{
-    success: boolean;
-    message: string;
-    data: TimeDynamicRatioSettingsData;
-  }>("/api/time-dynamic-ratio/");
-  return res.data;
-}
-
-export async function updateTimeDynamicRatioSettings(
-  data: TimeDynamicRatioSettingsData,
-) {
-  const res = await api.put<{ success: boolean; message: string }>(
-    "/api/time-dynamic-ratio/",
-    data,
-  );
-  return res.data;
-}
-
-export async function testMonitorAlert() {
-  const res = await api.post<{ success: boolean; message: string }>(
-    "/api/monitor_alert/test",
-  );
-  return res.data;
-}
-
-export type RegionBlockSettingsData = {
-  enabled: boolean;
-  countries: string;
-  whitelist: string;
-  scope: string;
-  allow_admin_pass: boolean;
-};
-
-export async function getRegionBlockSettings() {
-  const res = await api.get<{
-    success: boolean;
-    message: string;
-    data: RegionBlockSettingsData;
-  }>("/api/region-block/");
-  return res.data;
-}
-
-export async function updateRegionBlockSettings(data: RegionBlockSettingsData) {
-  const res = await api.put<{ success: boolean; message: string }>(
-    "/api/region-block/",
-    data,
-  );
-  return res.data;
-}
 
 const defaultOperationsSettings: OperationsSettings = {
   RetryTimes: 0,
@@ -140,6 +47,8 @@ const defaultOperationsSettings: OperationsSettings = {
   SMTPFrom: "",
   SMTPToken: "",
   SMTPSSLEnabled: false,
+  SMTPStartTLSEnabled: false,
+  SMTPInsecureSkipVerify: false,
   SMTPForceAuthLogin: false,
   WorkerUrl: "",
   WorkerValidKey: "",

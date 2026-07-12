@@ -1,3 +1,21 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
 import { useEffect, useMemo, useRef, useState, type ElementType } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { VChart } from '@visactor/react-vchart'
@@ -17,31 +35,22 @@ import { api } from '@/lib/api'
 import { VCHART_OPTION } from '@/lib/vchart'
 import { useTheme } from '@/context/theme-provider'
 import { SectionPageLayout } from '@/components/layout'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { StatusBadge, type StatusVariant } from '@/components/status-badge'
+import { Button } from '@/components/design-system/button'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from '@/components/ui/empty'
-import { Progress } from '@/components/ui/progress'
+} from '@/components/design-system/dialog'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
+} from '@/components/design-system/select'
 import {
   Table,
   TableBody,
@@ -49,8 +58,22 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+} from '@/components/design-system/table'
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@/components/design-system/tabs'
+import { Card, CardContent } from '@/components/ui/card'
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty'
+import { Progress } from '@/components/ui/progress'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   getOptionValue,
   useSystemOptions,
@@ -272,9 +295,15 @@ function formatPercent(value: number | undefined): string {
   return `${Number(value || 0).toFixed(1)}%`
 }
 
-function healthVariant(score: number): 'default' | 'secondary' | 'destructive' {
-  if (score >= 90) return 'default'
-  if (score >= 70) return 'secondary'
+function healthVariant(score: number): StatusVariant {
+  if (score >= 90) return 'success'
+  if (score >= 70) return 'warning'
+  return 'destructive'
+}
+
+function channelStatusVariant(status: number): StatusVariant {
+  if (status === 1) return 'success'
+  if (status === 2) return 'warning'
   return 'destructive'
 }
 
@@ -441,9 +470,9 @@ function OverviewTab() {
   const alertStats = alertStatsQuery.data || {}
 
   const business = data.business || {}
-  const requestTrend = data.request_trend || []
-  const systemTrend = data.system_trend || []
-  const topModels = data.top_models || []
+  const requestTrend = useMemo(() => data.request_trend || [], [data.request_trend])
+  const systemTrend = useMemo(() => data.system_trend || [], [data.system_trend])
+  const topModels = useMemo(() => data.top_models || [], [data.top_models])
 
   const errorRate = useMemo(() => {
     const total = Number(business.requests_today || 0)
@@ -635,7 +664,6 @@ function OverviewTab() {
         <Button
           type='button'
           variant='outline'
-          size='sm'
           disabled={isRefreshing}
           onClick={() => {
             void overviewQuery.refetch()
@@ -794,17 +822,9 @@ function ChannelTab() {
                   </Button>
                 </TableCell>
                 <TableCell>
-                  <Badge
-                    variant={
-                      item.status === 1
-                        ? 'default'
-                        : item.status === 2
-                          ? 'secondary'
-                          : 'destructive'
-                    }
-                  >
+                  <StatusBadge variant={channelStatusVariant(item.status)}>
                     {t(statusLabel(item.status))}
-                  </Badge>
+                  </StatusBadge>
                 </TableCell>
                 <TableCell>{item.group}</TableCell>
                 <TableCell>{formatNumber(item.total_requests)}</TableCell>
@@ -815,9 +835,9 @@ function ChannelTab() {
                 <TableCell>
                   <div className='flex min-w-28 items-center gap-2'>
                     <Progress value={item.health_score} className='w-16' />
-                    <Badge variant={healthVariant(item.health_score)}>
+                    <StatusBadge variant={healthVariant(item.health_score)}>
                       {item.health_score}
-                    </Badge>
+                    </StatusBadge>
                   </div>
                 </TableCell>
               </TableRow>
@@ -851,10 +871,104 @@ function ChannelDetailDialog(props: {
     enabled: props.open && props.channelId !== null,
   })
   const detail = query.data
+  let dialogBody: React.ReactNode
+
+  if (query.isLoading) {
+    dialogBody = (
+      <div className='text-muted-foreground py-8 text-center text-sm' role='status'>
+        {t('Loading...')}
+      </div>
+    )
+  } else if (query.isError) {
+    dialogBody = (
+      <div className='text-destructive py-8 text-center text-sm' role='alert'>
+        {t('Failed to load data. Please try again.')}
+      </div>
+    )
+  } else if (!detail) {
+    dialogBody = <EmptyState title={t('No data')} />
+  } else {
+    dialogBody = (
+      <div className='max-h-[calc(85vh-8rem)] space-y-4 overflow-y-auto pr-1'>
+        <div className='flex flex-wrap gap-2'>
+          <StatusBadge variant={healthVariant(detail.channel.health_score)}>
+            {t('Health')}: {detail.channel.health_score}
+          </StatusBadge>
+          <StatusBadge variant='neutral'>
+            {t('Requests')}: {formatNumber(detail.channel.total_requests)}
+          </StatusBadge>
+          <StatusBadge variant='neutral'>
+            {t('Success rate')}: {formatPercent(detail.channel.success_rate)}
+          </StatusBadge>
+          <StatusBadge variant='destructive'>
+            {t('Errors')}: {formatNumber(detail.channel.error_count)}
+          </StatusBadge>
+        </div>
+        {detail.error_distribution && detail.error_distribution.length > 0 ? (
+          <div className='space-y-2'>
+            <div className='text-sm font-medium'>{t('Error type distribution')}</div>
+            <div className='flex flex-wrap gap-2'>
+              {detail.error_distribution.map((error) => {
+                const text = error.type || ''
+                const short = text.length > 80 ? `${text.slice(0, 80)}...` : text
+                return (
+                  <StatusBadge
+                    key={`${error.type}-${error.count}`}
+                    variant='destructive'
+                    title={text}
+                    className='max-w-full whitespace-normal break-all'
+                  >
+                    {short}: {error.count}
+                  </StatusBadge>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+        {detail.recent_errors && detail.recent_errors.length > 0 ? (
+          <div className='space-y-2'>
+            <div className='text-sm font-medium'>{t('Recent error logs')}</div>
+            <div className='max-h-[55vh] overflow-auto rounded-md border'>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className='min-w-44'>{t('Time')}</TableHead>
+                    <TableHead className='min-w-48'>{t('Model')}</TableHead>
+                    <TableHead className='min-w-[520px]'>{t('Content')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {detail.recent_errors.map((log) => (
+                    <TableRow key={log.id}>
+                      <TableCell className='whitespace-nowrap'>
+                        {log.created_at
+                          ? new Date(log.created_at * 1000).toLocaleString()
+                          : '-'}
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap'>
+                        {log.model_name || '-'}
+                      </TableCell>
+                      <TableCell className='text-destructive whitespace-pre-wrap break-words'>
+                        {log.content || '-'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        ) : null}
+        {(!detail.error_distribution || detail.error_distribution.length === 0) &&
+        (!detail.recent_errors || detail.recent_errors.length === 0) ? (
+          <EmptyState title={t('No error records')} />
+        ) : null}
+      </div>
+    )
+  }
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className='!w-[min(96vw,1200px)] !max-w-none max-h-[85vh] overflow-hidden'>
+      <DialogContent className='max-h-[85vh] w-[min(96vw,1200px)] max-w-none overflow-hidden'>
         <DialogHeader>
           <DialogTitle>
             {detail?.channel?.name || t('Channel details')}
@@ -863,86 +977,7 @@ function ChannelDetailDialog(props: {
             {t('View recent error distribution and error logs for the channel.')}
           </DialogDescription>
         </DialogHeader>
-        {query.isLoading ? (
-          <div className='text-muted-foreground py-8 text-center text-sm'>
-            {t('Loading...')}
-          </div>
-        ) : !detail ? (
-          <EmptyState title={t('No data')} />
-        ) : (
-          <div className='max-h-[calc(85vh-8rem)] space-y-4 overflow-y-auto pr-1'>
-            <div className='flex flex-wrap gap-2'>
-              <Badge variant={healthVariant(detail.channel.health_score)}>
-                {t('Health')}: {detail.channel.health_score}
-              </Badge>
-              <Badge variant='secondary'>
-                {t('Requests')}: {formatNumber(detail.channel.total_requests)}
-              </Badge>
-              <Badge variant='secondary'>
-                {t('Success rate')}: {formatPercent(detail.channel.success_rate)}
-              </Badge>
-              <Badge variant='destructive'>
-                {t('Errors')}: {formatNumber(detail.channel.error_count)}
-              </Badge>
-            </div>
-            {detail.error_distribution && detail.error_distribution.length > 0 ? (
-              <div className='space-y-2'>
-                <div className='text-sm font-medium'>{t('Error type distribution')}</div>
-                <div className='flex flex-wrap gap-2'>
-                  {detail.error_distribution.map((e, i) => {
-                    const text = e.type || ''
-                    const short = text.length > 80 ? text.slice(0, 80) + '...' : text
-                    return (
-                      <Badge
-                        key={i}
-                        variant='destructive'
-                        title={text}
-                        className='max-w-full whitespace-normal break-all'
-                      >
-                        {short}: {e.count}
-                      </Badge>
-                    )
-                  })}
-                </div>
-              </div>
-            ) : null}
-            {detail.recent_errors && detail.recent_errors.length > 0 ? (
-              <div className='space-y-2'>
-                <div className='text-sm font-medium'>{t('Recent error logs')}</div>
-                <div className='max-h-[55vh] overflow-auto rounded-md border'>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className='min-w-44'>{t('Time')}</TableHead>
-                        <TableHead className='min-w-48'>{t('Model')}</TableHead>
-                        <TableHead className='min-w-[520px]'>{t('Content')}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {detail.recent_errors.map((log) => (
-                        <TableRow key={log.id}>
-                          <TableCell className='whitespace-nowrap'>
-                            {log.created_at
-                              ? new Date(log.created_at * 1000).toLocaleString()
-                              : '-'}
-                          </TableCell>
-                          <TableCell className='whitespace-nowrap'>{log.model_name || '-'}</TableCell>
-                          <TableCell className='text-destructive whitespace-pre-wrap break-words'>
-                            {log.content || '-'}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            ) : null}
-            {(!detail.error_distribution || detail.error_distribution.length === 0) &&
-            (!detail.recent_errors || detail.recent_errors.length === 0) ? (
-              <EmptyState title={t('No error records')} />
-            ) : null}
-          </div>
-        )}
+        {dialogBody}
       </DialogContent>
     </Dialog>
   )
@@ -999,7 +1034,7 @@ function GroupTab() {
                 <TableCell>{formatNumber(item.error_count)}</TableCell>
                 <TableCell>{formatPercent(item.success_rate)}</TableCell>
                 <TableCell>{Number(item.avg_response_time || 0).toFixed(1)}s</TableCell>
-                <TableCell><Badge variant={healthVariant(item.health_score)}>{item.health_score}</Badge></TableCell>
+                <TableCell><StatusBadge variant={healthVariant(item.health_score)}>{item.health_score}</StatusBadge></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -1035,7 +1070,7 @@ function HistoryTab() {
             ))}
           </SelectContent>
         </Select>
-        <Button variant='outline' size='sm' onClick={() => void query.refetch()}>
+        <Button variant='outline' onClick={() => void query.refetch()}>
           <RefreshCw className='me-2 size-4' />
           {t('Refresh')}
         </Button>
@@ -1056,15 +1091,15 @@ function HistoryTab() {
               <TableRow key={item.id}>
                 <TableCell>{item.created_at ? new Date(item.created_at).toLocaleString() : '-'}</TableCell>
                 <TableCell>
-                  <Badge variant='secondary'>
+                  <StatusBadge variant='neutral'>
                     {alertTypeLabels[item.type] || item.type}
-                  </Badge>
+                  </StatusBadge>
                 </TableCell>
                 <TableCell className='max-w-96 whitespace-normal'>{item.title}</TableCell>
                 <TableCell>
-                  <Badge variant={item.status === 'sent' ? 'default' : 'destructive'}>
+                  <StatusBadge variant={item.status === 'sent' ? 'success' : 'destructive'}>
                     {t(alertStatusLabel(item.status))}
-                  </Badge>
+                  </StatusBadge>
                 </TableCell>
                 <TableCell className='max-w-64 whitespace-normal text-destructive'>{item.error_msg || '-'}</TableCell>
               </TableRow>
@@ -1095,7 +1130,7 @@ function Toolbar(props: {
           ))}
         </SelectContent>
       </Select>
-      <Button type='button' variant='outline' size='sm' onClick={props.onRefresh}>
+      <Button type='button' variant='outline' onClick={props.onRefresh}>
         <RefreshCw className='me-2 size-4' />
         {t('Refresh')}
       </Button>
@@ -1158,9 +1193,6 @@ export function MonitorAlertPage() {
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Monitor alerts')}</SectionPageLayout.Title>
-      <SectionPageLayout.Description>
-        {t('View system resources, channel stability and alert history.')}
-      </SectionPageLayout.Description>
       <SectionPageLayout.Content>
         <MonitorAlertDashboard />
       </SectionPageLayout.Content>

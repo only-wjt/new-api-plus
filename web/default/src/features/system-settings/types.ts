@@ -331,6 +331,15 @@ export type BillingSettings = {
 };
 
 export type OperationsSettings = {
+  RetryTimes: number;
+  ChannelDisableThreshold: string;
+  AutomaticDisableChannelEnabled: boolean;
+  AutomaticEnableChannelEnabled: boolean;
+  AutomaticDisableKeywords: string;
+  AutomaticDisableStatusCodes: string;
+  AutomaticRetryStatusCodes: string;
+  "monitor_setting.auto_test_channel_enabled": boolean;
+  "monitor_setting.auto_test_channel_minutes": number;
   DefaultCollapseSidebar: boolean;
   DemoSiteEnabled: boolean;
   SelfUseModeEnabled: boolean;
@@ -360,6 +369,26 @@ export type OperationsSettings = {
   "perf_metrics_setting.flush_interval": number;
   "perf_metrics_setting.bucket_time": "hour" | "minute" | "5min";
   "perf_metrics_setting.retention_days": number;
+  HealthConfig: string;
+  CooldownConfig: string;
+  "surprise_day_setting.enabled": boolean;
+  "surprise_day_setting.visibility": "all" | "admin";
+  "surprise_day_setting.top1_refund_percent": number;
+  "surprise_day_setting.top2_refund_percent": number;
+  "surprise_day_setting.top3_refund_percent": number;
+  "surprise_day_setting.lucky_draw_count": number;
+  "surprise_day_setting.lucky_draw_quota": number;
+  "surprise_day_setting.settlement_hour": number;
+  "surprise_day_setting.settlement_minute": number;
+  "surprise_day_setting.timezone": string;
+  "surprise_day_setting.exclude_user_ids": string;
+  trajectory_collection_enabled: boolean;
+  trajectory_admin_only: boolean;
+  trajectory_collect_all_models: boolean;
+  trajectory_allowed_models: string;
+  trajectory_allowed_efforts: string;
+  trajectory_auto_pack_enabled: boolean;
+  trajectory_inject_enabled: boolean;
 };
 
 export type SecuritySettings = {

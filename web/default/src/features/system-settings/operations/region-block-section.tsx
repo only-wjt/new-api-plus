@@ -1,3 +1,21 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
 import { useEffect } from 'react'
 import * as z from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -5,8 +23,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, type Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Input } from '@/components/design-system/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/design-system/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/design-system/button'
 import {
   Form,
   FormControl,
@@ -16,15 +42,15 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { SettingsSection } from '../components/settings-section'
-import { getRegionBlockSettings, updateRegionBlockSettings } from './index'
+import { getRegionBlockSettings, updateRegionBlockSettings } from './api'
 
 const regionBlockSchema = z.object({
   enabled: z.boolean(),
   allow_admin_pass: z.boolean(),
-  block_api: z.boolean(),
+  scope: z.enum(['page', 'all']),
   countries: z.string(),
   whitelist: z.string(),
 })
@@ -34,7 +60,7 @@ type RegionBlockFormValues = z.infer<typeof regionBlockSchema>
 const fallbackValues: RegionBlockFormValues = {
   enabled: false,
   allow_admin_pass: true,
-  block_api: false,
+  scope: 'page',
   countries: 'CN',
   whitelist: '',
 }
@@ -57,7 +83,7 @@ export function RegionBlockSection() {
       form.reset({
         enabled: Boolean(data.data.enabled),
         allow_admin_pass: data.data.allow_admin_pass !== false,
-        block_api: data.data.scope === 'all',
+        scope: data.data.scope === 'all' ? 'all' : 'page',
         countries: data.data.countries || 'CN',
         whitelist: data.data.whitelist || '',
       })
@@ -82,7 +108,7 @@ export function RegionBlockSection() {
     await updateMutation.mutateAsync({
       enabled: values.enabled,
       allow_admin_pass: values.allow_admin_pass,
-      scope: values.block_api ? 'all' : 'page',
+      scope: values.scope,
       countries: values.countries.trim() || 'CN',
       whitelist: values.whitelist.trim(),
     })
@@ -161,25 +187,34 @@ export function RegionBlockSection() {
 
           <FormField
             control={form.control}
-            name='block_api'
+            name='scope'
             render={({ field }) => (
-              <FormItem className='flex flex-row items-center justify-between rounded-lg border p-4'>
-                <div className='space-y-0.5'>
-                  <FormLabel className='text-base'>
-                    {t('Also block API (/v1)')}
-                  </FormLabel>
-                  <FormDescription>
-                    {t(
-                      'When off, only frontend pages are blocked; API forwarding is unaffected.'
-                    )}
-                  </FormDescription>
-                </div>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
+              <FormItem>
+                <FormLabel>{t('Restriction scope')}</FormLabel>
+                <Select
+                  items={[
+                    { value: 'page', label: t('Frontend pages only') },
+                    { value: 'all', label: t('Frontend pages and API (/v1)') },
+                  ]}
+                  value={field.value}
+                  onValueChange={(value) => value && field.onChange(value)}
+                >
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder={t('Select restriction scope')} />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectItem value='page'>{t('Frontend pages only')}</SelectItem>
+                    <SelectItem value='all'>
+                      {t('Frontend pages and API (/v1)')}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormDescription>
+                  {t('Choose whether the restriction also applies to API forwarding.')}
+                </FormDescription>
+                <FormMessage />
               </FormItem>
             )}
           />
@@ -209,7 +244,11 @@ export function RegionBlockSection() {
                 <FormItem>
                   <FormLabel>{t('Whitelisted IPs / CIDRs')}</FormLabel>
                   <FormControl>
-                    <Input placeholder='1.2.3.4, 203.0.113.0/24' {...field} />
+                    <Textarea
+                      placeholder='1.2.3.4, 203.0.113.0/24'
+                      rows={4}
+                      {...field}
+                    />
                   </FormControl>
                   <FormDescription>
                     {t(

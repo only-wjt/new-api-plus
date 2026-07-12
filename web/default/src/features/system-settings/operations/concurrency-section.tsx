@@ -1,3 +1,21 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
 import { useEffect } from 'react'
 import * as z from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -5,8 +23,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, type Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Button } from '@/components/design-system/button'
+import { Input } from '@/components/design-system/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
@@ -16,10 +35,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { SettingsSection } from '../components/settings-section'
-import { getConcurrencySettings, updateConcurrencySettings } from './index'
+import { getConcurrencySettings, updateConcurrencySettings } from './api'
 
 const concurrencySchema = z.object({
   enabled: z.boolean(),
@@ -32,7 +50,7 @@ type ConcurrencyFormValues = z.infer<typeof concurrencySchema>
 const fallbackValues: ConcurrencyFormValues = {
   enabled: false,
   free_default: 1,
-  paid_default: 5,
+  paid_default: 10,
 }
 
 export function ConcurrencySection() {
@@ -53,7 +71,7 @@ export function ConcurrencySection() {
       form.reset({
         enabled: Boolean(data.data.enabled),
         free_default: Number(data.data.free_default || 1),
-        paid_default: Number(data.data.paid_default || 5),
+        paid_default: Number(data.data.paid_default || 10),
       })
     }
   }, [data?.data, form])

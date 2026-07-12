@@ -33,7 +33,7 @@ export default function SettingsConcurrency () {
   // 全局配置
   const [enabled, setEnabled] = useState(false);
   const [freeDefault, setFreeDefault] = useState(1);
-  const [paidDefault, setPaidDefault] = useState(5);
+  const [paidDefault, setPaidDefault] = useState(10);
 
   // ========== 获取全局配置 ==========
   const fetchSetting = useCallback(async () => {
@@ -44,7 +44,7 @@ export default function SettingsConcurrency () {
         const data = res.data.data;
         setEnabled(data.enabled || false);
         setFreeDefault(data.free_default || 1);
-        setPaidDefault(data.paid_default || 5);
+        setPaidDefault(data.paid_default || 10);
       }
     } catch {
       showError('获取并发限制配置失败');

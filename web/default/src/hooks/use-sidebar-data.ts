@@ -18,10 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
+  BellRing,
   Box,
   CreditCard,
   FileText,
   FlaskConical,
+  HardDrive,
   Key,
   LayoutDashboard,
   ListTodo,
@@ -36,7 +38,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { type SidebarData } from "@/components/layout/types";
+import type { SidebarData } from "@/components/layout/types";
 import { ROLE } from "@/lib/roles";
 
 /**
@@ -143,6 +145,18 @@ export function useSidebarData(): SidebarData {
             title: t("Subscriptions"),
             url: "/subscriptions",
             icon: CreditCard,
+          },
+          {
+            title: t("Channel Health"),
+            url: "/channel-health",
+            icon: HardDrive,
+            requiredRole: ROLE.ADMIN,
+          },
+          {
+            title: t("Monitor alerts"),
+            url: "/monitor-alert",
+            icon: BellRing,
+            requiredRole: ROLE.SUPER_ADMIN,
           },
           {
             title: t("System Info"),

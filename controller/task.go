@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"net/http"
 	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
@@ -16,6 +17,18 @@ import (
 func GetAllTask(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 
+	channelID := c.Query("channel_id")
+	if channelID != "" {
+		parsedChannelID, err := strconv.Atoi(channelID)
+		if err != nil || parsedChannelID < 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "channel_id must be a non-negative integer",
+			})
+			return
+		}
+	}
+
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	// 解析其他查询参数
@@ -26,7 +39,7 @@ func GetAllTask(c *gin.Context) {
 		Action:         c.Query("action"),
 		StartTimestamp: startTimestamp,
 		EndTimestamp:   endTimestamp,
-		ChannelID:      c.Query("channel_id"),
+		ChannelID:      channelID,
 	}
 
 	items := model.TaskGetAllTasks(pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
