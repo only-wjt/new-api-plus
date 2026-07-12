@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -9,8 +10,6 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 
 	"github.com/gin-gonic/gin"
-
-	"github.com/bytedance/gopkg/util/gopool"
 )
 
 // UserBase struct remains the same as it represents the cached data structure
@@ -79,57 +78,47 @@ func updateUserCache(user User) error {
 }
 
 // GetUserCache gets complete user cache from hash
-func GetUserCache(userId int) (userCache *UserBase, err error) {
-	var user *User
-	var fromDB bool
-	defer func() {
-		// Update Redis cache asynchronously on successful DB read
-		if shouldUpdateRedis(fromDB, err) && user != nil {
-			gopool.Go(func() {
-				if err := updateUserCache(*user); err != nil {
-					common.SysLog("failed to update user status cache: " + err.Error())
-				}
-			})
-		}
-	}()
-
-	// Try getting from Redis first
-	userCache, err = cacheGetUserBase(userId)
+func GetUserCache(userId int) (*UserBase, error) {
+	userCache, err := cacheGetUserBase(userId)
 	if err == nil {
 		return userCache, nil
 	}
 
-	// If Redis fails, get from DB
-	fromDB = true
-	user, err = GetUserById(userId, false)
+	user, err := GetUserById(userId, false)
 	if err != nil {
-		return nil, err // Return nil and error if DB lookup fails
+		return nil, err
 	}
 
-	// Create cache object from user data
-	userCache = &UserBase{
-		Id:            user.Id,
-		Group:         user.Group,
-		Quota:         user.Quota,
-		Status:        user.Status,
-		Username:      user.Username,
-		Setting:       user.Setting,
-		Email:         user.Email,
-		MaxConcurrent: user.MaxConcurrent,
-		IsPaid:        user.IsPaid,
+	// Synchronous refill prevents a stale DB snapshot from being queued after a
+	// later update has committed and invalidated the key. Across instances Redis
+	// failures remain best-effort: the authoritative DB result is still returned.
+	if err := updateUserCache(*user); err != nil {
+		common.SysLog("failed to update user status cache: " + err.Error())
 	}
-
-	return userCache, nil
+	return user.ToBaseUser(), nil
 }
 
 func cacheGetUserBase(userId int) (*UserBase, error) {
 	if !common.RedisEnabled {
 		return nil, fmt.Errorf("redis is not enabled")
 	}
-	var userCache UserBase
-	// Try getting from Redis first
-	err := common.RedisHGetObj(getUserCacheKey(userId), &userCache)
+	key := getUserCacheKey(userId)
+	// These fields were added after the original hash schema. A missing field is
+	// not equivalent to its zero value, so reject and remove legacy hashes.
+	ctx := context.Background()
+	fields, err := common.RDB.HMGet(ctx, key, "IsPaid", "MaxConcurrent").Result()
 	if err != nil {
+		return nil, err
+	}
+	if len(fields) != 2 || fields[0] == nil || fields[1] == nil {
+		if err := common.RedisDelKey(key); err != nil {
+			return nil, fmt.Errorf("failed to remove stale user cache: %w", err)
+		}
+		return nil, fmt.Errorf("user cache schema is stale")
+	}
+
+	var userCache UserBase
+	if err := common.RedisHGetObj(key, &userCache); err != nil {
 		return nil, err
 	}
 	return &userCache, nil
