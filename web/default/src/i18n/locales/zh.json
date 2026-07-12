@@ -1939,7 +1939,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "相关项目",
     "footer.defaultCopyright": "版权所有。",
-    "footer.new\u0061pi.projectAttributionSuffix": "版权所有，由项目贡献者设计与开发。",
+    "footer.newapi.projectAttributionSuffix": "版权所有，由项目贡献者设计与开发。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "对于 2025 年 5 月 10 日之后添加的渠道，在部署时无需从模型名称中移除 \".\"",
     "For private deployments, format: https://fastgpt.run/api/openapi": "对于私有部署，格式为：https://fastgpt.run/api/openapi",
     "Force a syntactically valid JSON response": "强制返回语法合法的 JSON",
@@ -4768,6 +4768,21 @@
     "Zero retention": "零数据保留",
     "Zhipu": "智谱",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "Region access restriction": "地区访问限制",
+    "Enable region restriction": "启用地区限制",
+    "Block visitors from selected countries using the Cloudflare CF-IPCountry header. Only effective for traffic that passes through Cloudflare. Whitelisted IPs are always allowed, even from a blocked region.": "通过 Cloudflare CF-IPCountry 头屏蔽指定国家的访问者。仅对经过 Cloudflare 的流量生效。白名单 IP 始终放行，即使来自被屏蔽的地区。",
+    "When disabled, no region is restricted (zero impact on traffic).": "禁用后，不限制任何地区（对流量无影响）。",
+    "Allow administrators": "管理员放行",
+    "Logged-in administrators are never restricted.": "已登录的管理员始终不受限制。",
+    "Also block API (/v1)": "同时屏蔽 API (/v1)",
+    "When off, only frontend pages are blocked; API forwarding is unaffected.": "关闭后仅屏蔽前端页面，API 转发不受影响。",
+    "Blocked country codes": "屏蔽的国家代码",
+    "Uppercase ISO codes, comma-separated, e.g. CN,HK.": "大写 ISO 代码，逗号分隔，例如 CN,HK。",
+    "Whitelisted IPs / CIDRs": "IP/CIDR 白名单",
+    "Comma-separated single IPs or CIDRs. Matching IPs are always allowed.": "逗号分隔的单个 IP 或 CIDR，匹配的 IP 始终放行。",
+    "Region restriction is currently disabled.": "地区限制当前已禁用。",
+    "Channel health & cooldown": "渠道健康与冷却",
+    "Monitor Alert": "监控告警"
   }
 }

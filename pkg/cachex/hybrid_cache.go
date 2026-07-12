@@ -283,3 +283,12 @@ func (c *HybridCache[V]) Algorithm() (mainCacheAlgorithm string, missingCacheAlg
 	}
 	return c.memCache().Algorithm()
 }
+
+// Stop stops the background janitor goroutine of the in-memory cache, if one was started.
+// This must be called in tests that trigger in-memory mode to allow the test process to exit.
+func (c *HybridCache[V]) Stop() {
+	c.memOnce.Do(func() {}) // ensure mem is initialized before checking
+	if c.mem != nil {
+		c.mem.StopJanitor()
+	}
+}

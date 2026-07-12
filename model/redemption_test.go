@@ -59,10 +59,11 @@ func TestRedemptionStatusTransitions(t *testing.T) {
 	redemption.Status = common.RedemptionCodeStatusEnabled
 	require.NoError(t, redemption.Update())
 
-	_, err = Redeem(key, userId)
+	_, err := Redeem(key, userId)
 	require.NoError(t, err)
-	redemption, err = GetRedemptionById(redemption.Id)
+	fetched, err := GetRedemptionById(redemption.Id)
 	require.NoError(t, err)
+	redemption = *fetched
 	redemption.Status = common.RedemptionCodeStatusEnabled
 	require.ErrorIs(t, redemption.Update(), ErrInvalidRedemptionStatusTransition)
 

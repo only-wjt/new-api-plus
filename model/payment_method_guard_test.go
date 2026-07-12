@@ -167,6 +167,7 @@ func TestCompleteSubscriptionOrder_RejectsMismatchedPaymentProvider(t *testing.T
 
 func TestCompleteSubscriptionOrder_MarksPaidAndRefreshesCachedUser(t *testing.T) {
 	truncateTables(t)
+	stopPlanCachesForTest(t)
 
 	insertUserForPaymentGuardTest(t, 203, 0)
 	plan := insertSubscriptionPlanForPaymentGuardTest(t, 302)
@@ -186,8 +187,9 @@ func TestCompleteSubscriptionOrder_MarksPaidAndRefreshesCachedUser(t *testing.T)
 
 func TestPurchaseSubscriptionWithBalance_MarksPaidAndRefreshesCachedUser(t *testing.T) {
 	truncateTables(t)
+	stopPlanCachesForTest(t)
 
-	insertUserForPaymentGuardTest(t, 204, 200000)
+	insertUserForPaymentGuardTest(t, 204, 5_000_000)
 	plan := insertSubscriptionPlanForPaymentGuardTest(t, 303)
 	cachedBefore, err := GetUserCache(204)
 	require.NoError(t, err)
@@ -227,4 +229,19 @@ func TestExpireSubscriptionOrder_RejectsMismatchedPaymentProvider(t *testing.T) 
 	order := GetSubscriptionOrderByTradeNo("sub-expire-guard")
 	require.NotNil(t, order)
 	assert.Equal(t, common.TopUpStatusPending, order.Status)
+}
+
+// stopPlanCachesForTest stops background janitor goroutines started by the
+// subscription plan in-memory caches. Call from t.Cleanup when Redis is
+// disabled (test environment) to allow the test process to exit promptly.
+func stopPlanCachesForTest(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		if subscriptionPlanCache != nil {
+			subscriptionPlanCache.Stop()
+		}
+		if subscriptionPlanInfoCache != nil {
+			subscriptionPlanInfoCache.Stop()
+		}
+	})
 }
