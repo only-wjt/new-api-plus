@@ -393,5 +393,29 @@ func SetApiRouter(router *gin.Engine) {
 			deploymentsRoute.POST("/:id/extend", controller.ExtendDeployment)
 			deploymentsRoute.DELETE("/:id", controller.DeleteDeployment)
 		}
+
+		// Surprise day
+		surpriseDayRoute := apiRouter.Group("/surprise_day")
+		{
+			surpriseDayRoute.GET("/current", middleware.UserAuth(), controller.GetCurrentSurpriseDay)
+			surpriseDayRoute.GET("/history", middleware.UserAuth(), controller.GetSurpriseDayHistory)
+			surpriseDayAdminRoute := surpriseDayRoute.Group("/admin")
+			surpriseDayAdminRoute.Use(middleware.AdminAuth())
+			{
+				surpriseDayAdminRoute.GET("/events", controller.AdminGetSurpriseDayEvents)
+				surpriseDayAdminRoute.POST("/event", controller.AdminCreateSurpriseDayEvent)
+				surpriseDayAdminRoute.POST("/settle/:id", controller.AdminSettleSurpriseDay)
+				surpriseDayAdminRoute.DELETE("/event/:id", controller.AdminCancelSurpriseDayEvent)
+				surpriseDayAdminRoute.POST("/reset/:id", controller.AdminResetSurpriseDay)
+			}
+		}
+
+		// Trajectory collection
+		trajectoryRoute := apiRouter.Group("/trajectory")
+		trajectoryRoute.Use(middleware.RootAuth())
+		{
+			trajectoryRoute.GET("/stats", controller.TrajectoryStats)
+			trajectoryRoute.GET("/export", controller.TrajectoryExport)
+		}
 	}
 }
