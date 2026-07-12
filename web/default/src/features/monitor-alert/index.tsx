@@ -254,6 +254,9 @@ async function getChannelDetail(channelId: number, period: Period) {
     `/api/monitor_alert/channel/${channelId}`,
     { params: { period } }
   )
+  if (!res.data.success) {
+    throw new Error(res.data.message || 'Request failed')
+  }
   return res.data.data
 }
 
@@ -968,7 +971,7 @@ function ChannelDetailDialog(props: {
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className='max-h-[85vh] w-[min(96vw,1200px)] max-w-none overflow-hidden'>
+      <DialogContent className='max-h-[85vh] w-[min(96vw,1200px)] max-w-none overflow-hidden sm:max-w-none'>
         <DialogHeader>
           <DialogTitle>
             {detail?.channel?.name || t('Channel details')}
