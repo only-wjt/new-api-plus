@@ -87,6 +87,13 @@ func getUserQuotaForPaymentGuardTest(t *testing.T, userID int) int {
 	return user.Quota
 }
 
+func getUserPaidForPaymentGuardTest(t *testing.T, userID int) bool {
+	t.Helper()
+	var user User
+	require.NoError(t, DB.Select("is_paid").Where("id = ?", userID).First(&user).Error)
+	return user.IsPaid
+}
+
 func TestRechargeWaffoPancake_RejectsMismatchedPaymentMethod(t *testing.T) {
 	truncateTables(t)
 
@@ -156,6 +163,55 @@ func TestCompleteSubscriptionOrder_RejectsMismatchedPaymentProvider(t *testing.T
 
 	topUp := GetTopUpByTradeNo("sub-guard-order")
 	assert.Nil(t, topUp)
+}
+
+func TestCompleteSubscriptionOrder_MarksPaidAndRefreshesCachedUser(t *testing.T) {
+	truncateTables(t)
+
+	insertUserForPaymentGuardTest(t, 203, 0)
+	plan := insertSubscriptionPlanForPaymentGuardTest(t, 302)
+	insertSubscriptionOrderForPaymentGuardTest(t, "sub-paid-order", 203, plan.Id, PaymentProviderStripe)
+	cachedBefore, err := GetUserCache(203)
+	require.NoError(t, err)
+	require.False(t, cachedBefore.IsPaid)
+
+	require.NoError(t, CompleteSubscriptionOrder("sub-paid-order", `{}`, PaymentProviderStripe, "card"))
+
+	assert.True(t, getUserPaidForPaymentGuardTest(t, 203))
+	cachedAfter, err := GetUserCache(203)
+	require.NoError(t, err)
+	assert.True(t, cachedAfter.IsPaid)
+	assert.EqualValues(t, 1, countUserSubscriptionsForPaymentGuardTest(t, 203))
+}
+
+func TestPurchaseSubscriptionWithBalance_MarksPaidAndRefreshesCachedUser(t *testing.T) {
+	truncateTables(t)
+
+	insertUserForPaymentGuardTest(t, 204, 200000)
+	plan := insertSubscriptionPlanForPaymentGuardTest(t, 303)
+	cachedBefore, err := GetUserCache(204)
+	require.NoError(t, err)
+	require.False(t, cachedBefore.IsPaid)
+
+	require.NoError(t, PurchaseSubscriptionWithBalance(204, plan.Id))
+
+	assert.True(t, getUserPaidForPaymentGuardTest(t, 204))
+	cachedAfter, err := GetUserCache(204)
+	require.NoError(t, err)
+	assert.True(t, cachedAfter.IsPaid)
+	assert.EqualValues(t, 1, countUserSubscriptionsForPaymentGuardTest(t, 204))
+}
+
+func TestPurchaseSubscriptionWithBalance_RollsBackOnInsufficientBalance(t *testing.T) {
+	truncateTables(t)
+
+	insertUserForPaymentGuardTest(t, 205, 0)
+	plan := insertSubscriptionPlanForPaymentGuardTest(t, 304)
+
+	err := PurchaseSubscriptionWithBalance(205, plan.Id)
+	require.Error(t, err)
+	assert.False(t, getUserPaidForPaymentGuardTest(t, 205))
+	assert.Zero(t, countUserSubscriptionsForPaymentGuardTest(t, 205))
 }
 
 func TestExpireSubscriptionOrder_RejectsMismatchedPaymentProvider(t *testing.T) {

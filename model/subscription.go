@@ -607,6 +607,9 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 		if err != nil {
 			return err
 		}
+		if err := tx.Model(&User{}).Where("id = ?", order.UserId).Update("is_paid", true).Error; err != nil {
+			return err
+		}
 		if err := upsertSubscriptionTopUpTx(tx, &order); err != nil {
 			return err
 		}
@@ -629,6 +632,11 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 	})
 	if err != nil {
 		return err
+	}
+	if logUserId > 0 {
+		if err := invalidateUserCache(logUserId); err != nil {
+			return err
+		}
 	}
 	if upgradeGroup != "" && logUserId > 0 {
 		_ = UpdateUserGroupCache(logUserId, upgradeGroup)
@@ -785,6 +793,9 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		if _, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, PaymentMethodBalance); err != nil {
 			return err
 		}
+		if err := tx.Model(&User{}).Where("id = ?", userId).Update("is_paid", true).Error; err != nil {
+			return err
+		}
 
 		now := common.GetTimestamp()
 		tradeNo := fmt.Sprintf("SUBBALUSR%dNO%s%d", userId, common.GetRandomString(6), time.Now().UnixNano())
@@ -818,6 +829,9 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		if err := cacheDecrUserQuota(userId, int64(chargedQuota)); err != nil {
 			common.SysLog("failed to decrease user quota cache after subscription balance purchase: " + err.Error())
 		}
+	}
+	if err := invalidateUserCache(userId); err != nil {
+		return err
 	}
 	if upgradeGroup != "" {
 		_ = UpdateUserGroupCache(userId, upgradeGroup)
