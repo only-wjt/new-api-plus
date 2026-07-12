@@ -118,6 +118,91 @@ function isPlainObject(v) {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+function parseJsonWithDuplicateCheck(raw, filename) {
+  let index = 0
+
+  function skipWhitespace() {
+    while (/\s/.test(raw[index] ?? '')) index += 1
+  }
+
+  function parseString() {
+    const start = index
+    index += 1
+    while (index < raw.length) {
+      if (raw[index] === '\\') {
+        index += 2
+      } else if (raw[index] === '"') {
+        index += 1
+        return JSON.parse(raw.slice(start, index))
+      } else {
+        index += 1
+      }
+    }
+    throw new SyntaxError(`Unterminated string in ${filename}`)
+  }
+
+  function parseValue(currentPath) {
+    skipWhitespace()
+    if (raw[index] === '{') return parseObject(currentPath)
+    if (raw[index] === '[') return parseArray(currentPath)
+    if (raw[index] === '"') return parseString()
+
+    const start = index
+    while (index < raw.length && !/[\s,\]}]/.test(raw[index])) index += 1
+    return JSON.parse(raw.slice(start, index))
+  }
+
+  function parseArray(currentPath) {
+    const values = []
+    index += 1
+    skipWhitespace()
+    while (raw[index] !== ']') {
+      values.push(parseValue([...currentPath, String(values.length)]))
+      skipWhitespace()
+      if (raw[index] !== ',') break
+      index += 1
+      skipWhitespace()
+    }
+    if (raw[index] !== ']') throw new SyntaxError(`Invalid array in ${filename}`)
+    index += 1
+    return values
+  }
+
+  function parseObject(currentPath) {
+    const value = {}
+    const keys = new Set()
+    index += 1
+    skipWhitespace()
+    while (raw[index] !== '}') {
+      if (raw[index] !== '"') throw new SyntaxError(`Invalid object in ${filename}`)
+      const key = parseString()
+      skipWhitespace()
+      if (raw[index] !== ':') throw new SyntaxError(`Invalid object in ${filename}`)
+      index += 1
+      if (keys.has(key)) {
+        const duplicatePath = [...currentPath, key].join('.')
+        throw new SyntaxError(
+          `Duplicate JSON key in ${filename}: ${duplicatePath || key}`
+        )
+      }
+      keys.add(key)
+      value[key] = parseValue([...currentPath, key])
+      skipWhitespace()
+      if (raw[index] !== ',') break
+      index += 1
+      skipWhitespace()
+    }
+    if (raw[index] !== '}') throw new SyntaxError(`Invalid object in ${filename}`)
+    index += 1
+    return value
+  }
+
+  const parsed = parseValue([])
+  skipWhitespace()
+  if (index !== raw.length) throw new SyntaxError(`Trailing content in ${filename}`)
+  return parsed
+}
+
 function stableStringify(obj) {
   let text = JSON.stringify(obj, null, 2)
   for (const key of OBFUSCATED_KEYS) {
@@ -238,7 +323,7 @@ async function main() {
   for (const filename of localeFiles) {
     const locale = filename.replace(/\.json$/i, '')
     const raw = await fs.readFile(path.join(LOCALES_DIR, filename), 'utf8')
-    parsedByLocale[locale] = JSON.parse(raw)
+    parsedByLocale[locale] = parseJsonWithDuplicateCheck(raw, filename)
   }
 
   if (!parsedByLocale[baseLocale]) {
