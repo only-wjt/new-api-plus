@@ -54,30 +54,16 @@ func UpdateConcurrencySetting(c *gin.Context) {
 		return
 	}
 
-	// 使用 ConfigManager 的前缀格式保存配置
-	err := model.UpdateOption("concurrency_setting.enabled", strconv.FormatBool(req.Enabled))
+	// 三项配置必须作为一个整体提交；内存配置和集群广播仅在事务提交后更新。
+	err := model.UpdateOptionsBulk(map[string]string{
+		"concurrency_setting.enabled":      strconv.FormatBool(req.Enabled),
+		"concurrency_setting.free_default": strconv.Itoa(req.FreeDefault),
+		"concurrency_setting.paid_default": strconv.Itoa(req.PaidDefault),
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
-			"message": "保存全局开关失败: " + err.Error(),
-		})
-		return
-	}
-
-	err = model.UpdateOption("concurrency_setting.free_default", strconv.Itoa(req.FreeDefault))
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": "保存未付费用户默认并发数失败: " + err.Error(),
-		})
-		return
-	}
-
-	err = model.UpdateOption("concurrency_setting.paid_default", strconv.Itoa(req.PaidDefault))
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": "保存付费用户默认并发数失败: " + err.Error(),
+			"message": "保存并发限制配置失败: " + err.Error(),
 		})
 		return
 	}
@@ -87,4 +73,3 @@ func UpdateConcurrencySetting(c *gin.Context) {
 		"message": "并发限制配置已更新",
 	})
 }
-

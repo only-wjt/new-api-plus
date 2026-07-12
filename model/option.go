@@ -260,11 +260,35 @@ func UpdateOptionsBulk(values map[string]string) error {
 	if err != nil {
 		return err
 	}
+	// Apply each registered namespaced config as one in-memory update so readers
+	// cannot observe a partially updated related setting after the DB commit.
+	configValues := make(map[string]map[string]string)
 	for k, v := range values {
+		parts := strings.SplitN(k, ".", 2)
+		if len(parts) == 2 && config.GlobalConfig.Get(parts[0]) != nil {
+			if configValues[parts[0]] == nil {
+				configValues[parts[0]] = make(map[string]string)
+			}
+			configValues[parts[0]][parts[1]] = v
+			continue
+		}
 		if err := updateOptionMap(k, v); err != nil {
 			return err
 		}
 	}
+	for configName, configMap := range configValues {
+		cfg := config.GlobalConfig.Get(configName)
+		if err := config.UpdateConfigFromMap(cfg, configMap); err != nil {
+			return err
+		}
+		common.OptionMapRWMutex.Lock()
+		for configKey, value := range configMap {
+			common.OptionMap[configName+"."+configKey] = value
+		}
+		common.OptionMapRWMutex.Unlock()
+	}
+	// Broadcast only after both the transaction and local in-memory update finish.
+	common.PublishOptionSync()
 	return nil
 }
 
