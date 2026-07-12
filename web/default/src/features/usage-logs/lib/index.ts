@@ -41,11 +41,13 @@ export {
   getLogTypeConfig,
   isPerCallBilling,
   getDefaultTimeRange,
-  buildQueryParams,
   buildBaseParams,
   buildApiParams,
   fetchLogsByCategory,
 } from './utils'
+
+// Query parameter utilities
+export { buildQueryParams } from './query-params'
 
 // Status mapper utilities
 export { createStatusMapper } from './status'

@@ -30,13 +30,11 @@ const USAGE_LOGS_SECTIONS = [
   {
     id: "forbidden",
     titleKey: "Forbidden Logs",
-    descriptionKey: "View requests blocked by forbidden word rules",
     build: () => null,
   },
   {
     id: "drawing",
     titleKey: "Drawing Logs",
-    descriptionKey: "View and manage your drawing logs",
     build: () => null,
   },
 

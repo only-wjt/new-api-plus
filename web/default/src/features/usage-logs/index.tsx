@@ -47,7 +47,6 @@ const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
   },
   forbidden: {
     titleKey: 'Forbidden Logs',
-    descriptionKey: 'View requests blocked by forbidden word rules',
   },
   drawing: {
     titleKey: 'Drawing Logs',
