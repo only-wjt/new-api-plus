@@ -77,6 +77,10 @@ func AddRedemption(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgRedemptionNameLength)
 		return
 	}
+	if redemption.Quota <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": model.ErrInvalidRedemptionQuota.Error()})
+		return
+	}
 	if redemption.Count <= 0 {
 		common.ApiErrorI18n(c, i18n.MsgRedemptionCountPositive)
 		return
@@ -153,6 +157,10 @@ func UpdateRedemption(c *gin.Context) {
 		return
 	}
 	if statusOnly == "" {
+		if redemption.Quota <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": model.ErrInvalidRedemptionQuota.Error()})
+			return
+		}
 		if valid, msg := validateExpiredTime(c, redemption.ExpiredTime); !valid {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": msg})
 			return

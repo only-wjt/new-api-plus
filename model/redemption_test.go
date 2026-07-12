@@ -39,6 +39,37 @@ func setupRedeemFixture(t *testing.T, quota int) (userId int, key string) {
 	return user.Id, key
 }
 
+func TestRedemptionRejectsNonPositiveQuota(t *testing.T) {
+	for _, quota := range []int{0, -1} {
+		redemption := &Redemption{Name: "invalid", Key: common.GetUUID(), Status: common.RedemptionCodeStatusEnabled, Quota: quota}
+		require.ErrorIs(t, redemption.Insert(), ErrInvalidRedemptionQuota)
+
+		redemption.Id = 1
+		require.ErrorIs(t, redemption.Update(), ErrInvalidRedemptionQuota)
+	}
+}
+
+func TestRedemptionStatusTransitions(t *testing.T) {
+	userId, key := setupRedeemFixture(t, 100)
+	var redemption Redemption
+	require.NoError(t, DB.First(&redemption, "key = ?", key).Error)
+
+	redemption.Status = common.RedemptionCodeStatusDisabled
+	require.NoError(t, redemption.Update())
+	redemption.Status = common.RedemptionCodeStatusEnabled
+	require.NoError(t, redemption.Update())
+
+	_, err = Redeem(key, userId)
+	require.NoError(t, err)
+	redemption, err = GetRedemptionById(redemption.Id)
+	require.NoError(t, err)
+	redemption.Status = common.RedemptionCodeStatusEnabled
+	require.ErrorIs(t, redemption.Update(), ErrInvalidRedemptionStatusTransition)
+
+	var persisted Redemption
+	require.NoError(t, DB.First(&persisted, "id = ?", redemption.Id).Error)
+	assert.Equal(t, common.RedemptionCodeStatusUsed, persisted.Status)
+}
 func TestRedeemCreditsQuotaExactlyOnce(t *testing.T) {
 	userId, key := setupRedeemFixture(t, 500)
 

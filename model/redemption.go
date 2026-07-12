@@ -158,6 +158,9 @@ func Redeem(key string, userId int) (quota int, err error) {
 		if redemption.Status != common.RedemptionCodeStatusEnabled {
 			return errors.New("该兑换码已被使用")
 		}
+		if redemption.Quota <= 0 {
+			return ErrInvalidRedemptionQuota
+		}
 		if redemption.ExpiredTime != 0 && redemption.ExpiredTime < common.GetTimestamp() {
 			return errors.New("该兑换码已过期")
 		}
@@ -191,9 +194,10 @@ func Redeem(key string, userId int) (quota int, err error) {
 }
 
 func (redemption *Redemption) Insert() error {
-	var err error
-	err = DB.Create(redemption).Error
-	return err
+	if redemption.Quota <= 0 {
+		return ErrInvalidRedemptionQuota
+	}
+	return DB.Create(redemption).Error
 }
 
 func (redemption *Redemption) SelectUpdate() error {
@@ -201,11 +205,44 @@ func (redemption *Redemption) SelectUpdate() error {
 	return DB.Model(redemption).Select("redeemed_time", "status").Updates(redemption).Error
 }
 
-// Update Make sure your token's fields is completed, because this will update non-zero values
+// Update Make sure your token's fields is completed, because this will update non-zero values.
 func (redemption *Redemption) Update() error {
-	var err error
-	err = DB.Model(redemption).Select("name", "status", "quota", "redeemed_time", "expired_time").Updates(redemption).Error
-	return err
+	if redemption.Quota <= 0 {
+		return ErrInvalidRedemptionQuota
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var current Redemption
+		if err := lockForUpdate(tx).First(&current, "id = ?", redemption.Id).Error; err != nil {
+			return err
+		}
+		if !validRedemptionStatusTransition(current.Status, redemption.Status) {
+			return ErrInvalidRedemptionStatusTransition
+		}
+		result := tx.Model(&Redemption{}).
+			Where("id = ? AND status = ?", redemption.Id, current.Status).
+			Select("name", "status", "quota", "redeemed_time", "expired_time").
+			Updates(redemption)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrInvalidRedemptionStatusTransition
+		}
+		return nil
+	})
+}
+
+func validRedemptionStatusTransition(from, to int) bool {
+	switch from {
+	case common.RedemptionCodeStatusEnabled:
+		return to == common.RedemptionCodeStatusEnabled || to == common.RedemptionCodeStatusDisabled
+	case common.RedemptionCodeStatusDisabled:
+		return to == common.RedemptionCodeStatusDisabled || to == common.RedemptionCodeStatusEnabled
+	case common.RedemptionCodeStatusUsed:
+		return to == common.RedemptionCodeStatusUsed
+	default:
+		return false
+	}
 }
 
 func (redemption *Redemption) Delete() error {

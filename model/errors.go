@@ -23,7 +23,11 @@ var (
 )
 
 // Redemption errors
-var ErrRedeemFailed = errors.New("redeem.failed")
+var (
+	ErrRedeemFailed                      = errors.New("redeem.failed")
+	ErrInvalidRedemptionQuota            = errors.New("兑换码额度必须大于 0")
+	ErrInvalidRedemptionStatusTransition = errors.New("不允许将已兑换的兑换码恢复为可用或禁用状态")
+)
 
 // 2FA errors
 var ErrTwoFANotEnabled = errors.New("2fa not enabled")
